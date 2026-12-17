@@ -1,5 +1,5 @@
 import {
-  CONTENT_TABS,
+  contentTabsFor,
   LAYOUT_BLOCK_ATTRIBUTE,
   POSITIONS_LIST_ID,
   POSITION_BLOCKS,
@@ -87,6 +87,25 @@ function arrangePositionsList(
     });
 }
 
+/** Market insights is a banner on the page, and a plain section in a tab. */
+function styleInsights(scroller: HTMLElement, isSection: boolean) {
+  const [insights] = blockElements(scroller, 'insights');
+  const heading = insights?.firstElementChild?.firstElementChild;
+  const body = insights?.children[1];
+  if (!insights || !heading || !body) return;
+  Object.assign(insights.style, {
+    marginInline: isSection ? '0' : '16px',
+    padding: isSection ? '0 16px' : '16px',
+    borderRadius: isSection ? '0' : '12px',
+    background: isSection ? 'transparent' : 'var(--qs-section)',
+  });
+  Object.assign((heading as HTMLElement).style, {
+    fontSize: isSection ? '20px' : '16px',
+    lineHeight: isSection ? '24px' : '22px',
+  });
+  (body as HTMLElement).style.marginTop = isSection ? '12px' : '8px';
+}
+
 /**
  * Draws the tab bar, or removes it when there are no tabs. The chosen tab is
  * kept on the element, so other layout changes leave it selected.
@@ -94,7 +113,7 @@ function arrangePositionsList(
 function renderTabBar(
   frame: HTMLIFrameElement,
   scroller: HTMLElement,
-  tabs: typeof CONTENT_TABS,
+  tabs: ReturnType<typeof contentTabsFor>,
   config: LayoutConfig,
 ) {
   const frameDocument = scroller.ownerDocument;
@@ -154,6 +173,7 @@ function renderTabBar(
       const button = frameDocument.createElement('button');
       button.type = 'button';
       button.textContent = tab.label;
+      button.dataset.tab = tab.id;
       button.setAttribute('role', 'tab');
       button.setAttribute('aria-selected', String(selected));
       button.tabIndex = selected ? 0 : -1;
@@ -254,7 +274,7 @@ export function applyPageLayout(
   const visibleBlocks = blocks.filter((block) => block.visible);
   const tabs =
     config.content === 'tabs'
-      ? CONTENT_TABS.filter((tab) =>
+      ? contentTabsFor(config.token).filter((tab) =>
           visibleBlocks.some((block) => tab.blocks.includes(block.id)),
         )
       : [];
@@ -270,6 +290,7 @@ export function applyPageLayout(
     ? visibleBlocks.filter((block) => POSITION_BLOCKS.includes(block.id))
     : [];
   arrangePositionsList(scroller, listedBlocks, tabs.length > 0);
+  styleInsights(scroller, tabs.length > 0);
   // The Social tab already names the feed.
   const socialHeading = scroller.querySelector<HTMLElement>(
     `#${SOCIAL_HEADING_ID}`,
@@ -293,6 +314,7 @@ export function applyPageLayout(
     const shown = visible && (!tab || tab === activeTab);
     const order = (index + 1) * 10 + (tab ? TAB_BAR_ORDER : 0);
     const stacked =
+      !tab &&
       UNDIVIDED.includes(id) &&
       (tabs.length > 0 || !previous || UNDIVIDED.includes(previous));
     elements.forEach((element, elementIndex) => {
@@ -437,10 +459,7 @@ export function revealBlock(frame: HTMLIFrameElement, id: BlockId) {
   const tab = tabOf(id);
   const tabBar = scroller?.querySelector<HTMLElement>(`#${TAB_BAR_ID}`);
   if (tab && tabBar && tabBar.dataset.activeTab !== tab) {
-    const label = CONTENT_TABS.find((item) => item.id === tab)?.label;
-    Array.from(tabBar.querySelectorAll('button'))
-      .find((button) => button.textContent === label)
-      ?.click();
+    tabBar.querySelector<HTMLElement>(`[data-tab="${tab}"]`)?.click();
   }
   let block: HTMLElement | null | undefined =
     scroller && blockElements(scroller, id)[0];

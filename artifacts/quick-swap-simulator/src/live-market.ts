@@ -9,30 +9,36 @@ export interface PricePoint {
   price: number;
 }
 
-/** How a stretch of trading behaves: how often, which way, how hard. */
-interface Mood {
-  tradesPerSecond: number;
-  buyShare: number;
-  impact: number;
+/**
+ * A stretch of trading. The price rests while quiet, and moves in one quick
+ * push when buyers or sellers pile in.
+ */
+interface Phase {
+  seconds: number;
+  /** Total change over the phase, as a share of the price. */
+  move: number;
 }
 
-const MOODS = {
-  calm: { tradesPerSecond: 2.4, buyShare: 0.52, impact: 0.0024 },
-  pump: { tradesPerSecond: 6, buyShare: 0.85, impact: 0.0078 },
-  cool: { tradesPerSecond: 4, buyShare: 0.34, impact: 0.0042 },
-  dump: { tradesPerSecond: 5, buyShare: 0.2, impact: 0.0062 },
-} satisfies Record<string, Mood>;
-type MoodName = keyof typeof MOODS;
+const QUIET_TRADES = 2.6;
+const RUSH_TRADES = 11;
+/** Quiet trades at least this large still nudge the price a little. */
+const NUDGE_USD = 300;
+const NUDGE = 0.0012;
+
+const quiet = (seconds: number): Phase => ({ seconds, move: 0 });
+const rush = (seconds: number, move: number): Phase => ({ seconds, move });
 
 /** Opens with a climb, so the chart shows what it is for right away. */
-const OPENING: [MoodName, number][] = [
-  ['calm', 3],
-  ['pump', 9],
-  ['cool', 4],
-  ['calm', 5],
-  ['pump', 9],
-  ['dump', 4],
-  ['calm', 5],
+const OPENING: Phase[] = [
+  quiet(3.5),
+  rush(1.6, 0.2),
+  quiet(8),
+  rush(1.1, -0.06),
+  quiet(7),
+  rush(1.9, 0.3),
+  quiet(10),
+  rush(1.3, -0.13),
+  quiet(8),
 ];
 
 const SAMPLE_SECONDS = 0.05;
@@ -42,10 +48,17 @@ const gaussian = () =>
   Math.sqrt(-2 * Math.log(1 - Math.random())) *
   Math.cos(2 * Math.PI * Math.random());
 
-/**
- * A made-up market. Every price move comes from a trade, so the chart and the
- * trade feed always agree.
- */
+const ease = (value: number) => {
+  const share = Math.min(1, Math.max(0, value));
+  return share * share * (3 - 2 * share);
+};
+/** A push comes in two waves, the second one larger. */
+const push = (share: number) =>
+  0.35 * ease(share / 0.42) + 0.65 * ease((share - 0.4) / 0.6);
+/** How far a push runs past where it settles, as a share of the push. */
+const OVERSHOOT = 0.14;
+
+/** A made-up market. Its trades and its price come from the same phases. */
 export class LiveMarket {
   price: number;
   now = Date.now() / 1000;
@@ -54,9 +67,12 @@ export class LiveMarket {
   history: PricePoint[] = [];
   onTrade?: (trade: Trade) => void;
 
-  private target: number;
-  private mood: MoodName = 'calm';
-  private moodLeft = 0;
+  /** The price, in logs, before this phase's own move. */
+  private base: number;
+  /** What is left of the last push's overshoot. */
+  private excess = 0;
+  private phase: Phase = quiet(Infinity);
+  private elapsed = 0;
   private script = [...OPENING];
   private untilTrade = 0;
   private sinceSample = 0;
@@ -67,24 +83,21 @@ export class LiveMarket {
     private ceiling: number,
   ) {
     this.price = startPrice;
-    this.target = Math.log(startPrice);
-    // Trade calmly for a while, then rescale so the history ends at the start.
-    this.moodLeft = Infinity;
+    this.base = Math.log(startPrice);
+    this.now -= HISTORY_SECONDS;
     for (let time = 0; time < HISTORY_SECONDS; time += SAMPLE_SECONDS) {
       this.advance(SAMPLE_SECONDS);
     }
+    // The quiet past ends exactly at the starting price.
     const scale = startPrice / this.price;
-    const end = Date.now() / 1000;
-    const shift = end - this.now;
     this.history.forEach((point) => {
       point.price *= scale;
-      point.time += shift;
     });
-    this.now = end;
     this.price = startPrice;
-    this.target = Math.log(startPrice);
+    this.base = Math.log(startPrice);
     this.momentum = 0;
-    this.moodLeft = 0;
+    this.phase = this.nextPhase();
+    this.elapsed = 0;
   }
 
   /** Moves time forward. Long gaps, such as a hidden tab, are filled in. */
@@ -98,57 +111,65 @@ export class LiveMarket {
     }
   }
 
-  private nextMood() {
+  private nextPhase(): Phase {
     const next = this.script.shift();
-    if (next) {
-      [this.mood, this.moodLeft] = next;
-      return;
-    }
+    if (next) return next;
+    if (this.phase.move !== 0) return quiet(6 + Math.random() * 7);
     const low = Math.log(this.floor);
-    const high = Math.log(this.ceiling);
-    const height = (this.target - low) / (high - low);
-    const roll = Math.random();
-    if (this.mood !== 'calm' && roll < 0.35) this.mood = 'calm';
-    else if (Math.random() > height) this.mood = 'pump';
-    else this.mood = roll < 0.6 ? 'cool' : 'dump';
-    this.moodLeft = 3.5 + Math.random() * (this.mood === 'pump' ? 6 : 4);
+    const height = (this.base - low) / (Math.log(this.ceiling) - low);
+    // The higher it has gone, the likelier a drop.
+    const move =
+      Math.random() > height
+        ? 0.12 + Math.random() * 0.2
+        : -(0.06 + Math.random() * 0.16);
+    return rush(1.1 + Math.random() * 0.9, move);
   }
 
   private trade() {
-    const { buyShare, impact } = MOODS[this.mood];
+    const { move } = this.phase;
+    const buyShare = move === 0 ? 0.52 : move > 0 ? 0.94 : 0.08;
     const isBuy = Math.random() < buyShare;
-    const median = this.mood === 'pump' ? 95 : 60;
+    const median = move === 0 ? 55 : 210;
     const usd = Math.min(
       2400,
-      Math.max(3, median * Math.exp(gaussian() * 1.05)),
+      Math.max(3, median * Math.exp(gaussian() * 0.95)),
     );
-    const size = Math.min(2, Math.max(0.4, (usd / median) ** 0.35));
-    const next = this.target + (isBuy ? 1 : -1) * impact * size;
-    this.target = Math.min(
-      Math.log(this.ceiling),
-      Math.max(Math.log(this.floor), next),
-    );
+    if (move === 0 && usd >= NUDGE_USD) this.base += isBuy ? NUDGE : -NUDGE;
     this.onTrade?.({ side: isBuy ? 'buy' : 'sell', usd });
   }
 
   private advance(seconds: number) {
     this.now += seconds;
-    this.moodLeft -= seconds;
-    if (this.moodLeft <= 0) this.nextMood();
+    this.elapsed += seconds;
+    if (this.elapsed >= this.phase.seconds) {
+      const moved = Math.log(1 + this.phase.move);
+      this.base += moved;
+      this.excess += moved * OVERSHOOT;
+      this.phase = this.nextPhase();
+      this.elapsed = 0;
+    }
     this.untilTrade -= seconds;
     while (this.untilTrade <= 0) {
       this.trade();
       this.untilTrade +=
-        -Math.log(1 - Math.random()) / MOODS[this.mood].tradesPerSecond;
+        -Math.log(1 - Math.random()) /
+        (this.phase.move === 0 ? QUIET_TRADES : RUSH_TRADES);
     }
 
+    this.excess *= Math.exp(-seconds / 0.9);
+    const pushed =
+      this.phase.move === 0
+        ? 0
+        : Math.log(1 + this.phase.move) *
+          (1 + OVERSHOOT) *
+          push(this.elapsed / this.phase.seconds);
+    const target = this.base + this.excess + pushed;
     const before = Math.log(this.price);
-    const after =
-      before + (this.target - before) * (1 - Math.exp(-seconds / 0.22));
+    const after = before + (target - before) * (1 - Math.exp(-seconds / 0.12));
     this.price = Math.exp(after);
     this.momentum +=
       ((after - before) / seconds - this.momentum) *
-      (1 - Math.exp(-seconds / 0.8));
+      (1 - Math.exp(-seconds / 0.25));
 
     this.sinceSample += seconds;
     if (this.sinceSample < SAMPLE_SECONDS * 0.99) return;

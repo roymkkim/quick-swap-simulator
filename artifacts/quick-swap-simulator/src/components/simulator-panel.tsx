@@ -11,9 +11,9 @@ import {
 } from 'lucide-react';
 import {
   BLOCK_LABELS,
-  CONTENT_TABS,
   PAGE_PRESETS,
   POSITION_BLOCKS,
+  contentTabsFor,
   isBlockAvailable,
   layoutToSearch,
   sameBlocks,
@@ -585,10 +585,12 @@ function SectionOrder({
           label: 'Above the tabs',
           items: available.filter((b) => !tabOf(b.id)),
         },
-        ...CONTENT_TABS.map((tab) => ({
-          label: `${tab.label} tab`,
-          items: available.filter((b) => tabOf(b.id) === tab.id),
-        })).filter(({ items }) => items.length > 0),
+        ...contentTabsFor(token)
+          .map((tab) => ({
+            label: `${tab.label} tab`,
+            items: available.filter((b) => tabOf(b.id) === tab.id),
+          }))
+          .filter(({ items }) => items.length > 0),
       ]
     : [{ items: available }];
 

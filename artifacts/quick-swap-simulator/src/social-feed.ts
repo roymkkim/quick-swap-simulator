@@ -413,19 +413,21 @@ export function makeSocialFeed({
     if (post.trade) content.append(makeTradeCard(post.trade));
     content.append(makeReactions(post));
 
+    // As tall as the two lines beside it, from the top of the capitals down.
     const avatar = make(
       'div',
       {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        flex: '0 0 40px',
-        width: '40px',
-        height: '40px',
+        flex: '0 0 30px',
+        width: '30px',
+        height: '30px',
+        marginTop: '5px',
         borderRadius: '999px',
         background: post.avatarColor,
-        fontSize: '20px',
-        lineHeight: '40px',
+        fontSize: '15px',
+        lineHeight: '30px',
       },
       post.avatar,
     );

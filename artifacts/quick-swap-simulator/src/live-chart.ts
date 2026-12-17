@@ -87,12 +87,18 @@ export function createLiveChart({
 
   let colors = readColors();
   let visible = false;
+  /** The scale on screen, and the one it is settling on. */
   let low = 0;
   let high = 0;
+  let nextLow = 0;
+  let nextHigh = 0;
   /** 1 while the window shows a gain, 0 for a loss, and between as it turns. */
   let gain = 1;
-  /** -1 down, 1 up. */
-  let heading = 0;
+  let isGain = true;
+  /** Fades between -1 for down and 1 for up, and keeps the last direction. */
+  let heading = 1;
+  let direction = 1;
+  let energy = 0;
   let arrowPhase = 0;
   let sinceDraw = Infinity;
   let scrubX: number | null = null;
@@ -149,24 +155,37 @@ export function createLiveChart({
     const xOf = (time: number) => tipX - (market.now - time) * perSecond;
     const points = market.history.filter((point) => xOf(point.time) >= startX);
 
-    // The scale opens quickly for a spike and closes slowly after it.
+    // The scale holds still, so only the price can reshape the line. It makes
+    // room when the price nears an edge, and closes in once a move has left.
     let min = market.price;
     let max = market.price;
     points.forEach(({ price }) => {
       min = Math.min(min, price);
       max = Math.max(max, price);
     });
-    const room = Math.max((max - min) * 0.06, market.price * 0.006);
-    min -= room;
-    max += room;
-    if (high === 0) [low, high] = [min, max];
-    low = approach(low, min, seconds, min < low ? 0.18 : 1.1);
-    high = approach(high, max, seconds, max > high ? 0.18 : 1.1);
+    const fitLow = min - market.price * 0.05;
+    const fitHigh = Math.max(max + market.price * 0.02, market.price * 1.12);
+    const isResting = Math.abs(market.momentum) < 0.004;
+    const nextSpan = nextHigh - nextLow;
+    if (
+      nextSpan === 0 ||
+      market.price > nextHigh - nextSpan * 0.06 ||
+      market.price < nextLow + nextSpan * 0.06 ||
+      (isResting && fitHigh - fitLow < nextSpan * 0.72)
+    ) {
+      [nextLow, nextHigh] = [fitLow, fitHigh];
+    }
+    if (high === 0) [low, high] = [nextLow, nextHigh];
+    low = approach(low, nextLow, seconds, 0.28);
+    high = approach(high, nextHigh, seconds, 0.28);
     const yOf = (price: number) =>
       plotBottom - ((price - low) / (high - low)) * (plotBottom - plotTop);
 
     const openingPrice = points[0]?.price ?? market.price;
-    gain = approach(gain, market.price >= openingPrice ? 1 : 0, seconds, 0.35);
+    const change = market.price / openingPrice - 1;
+    // Small wobbles around the start don't switch the color.
+    if (Math.abs(change) > 0.01) isGain = change > 0;
+    gain = approach(gain, isGain ? 1 : 0, seconds, 0.2);
     const lineColor = mixColors(colors.down, colors.up, gain);
     const tipY = yOf(market.price);
 
@@ -309,19 +328,23 @@ export function createLiveChart({
     context.font = `400 12px ${FONT}`;
     context.globalAlpha = 1;
 
-    // Arrows drift the way the price is heading, and rest when it is flat.
-    const force = clamp(Math.abs(market.momentum) / 0.012);
-    heading = approach(
-      heading,
-      force < 0.15 ? 0 : Math.sign(market.momentum),
+    // Arrows drift the way the price last moved: gently at rest, and more
+    // clearly during a move.
+    if (Math.abs(market.momentum) > 0.015) {
+      direction = Math.sign(market.momentum);
+    }
+    heading = approach(heading, direction, seconds, 0.18);
+    energy = approach(
+      energy,
+      clamp(Math.abs(market.momentum) / 0.05),
       seconds,
-      0.22,
+      0.3,
     );
-    if (!calm.matches) arrowPhase += seconds * (1.1 + force * 0.7);
+    if (!calm.matches) arrowPhase += seconds * (0.7 + energy * 1.1);
     const arrowX = tipX + 20;
-    const drawArrows = (direction: 1 | -1, strength: number) => {
+    const drawArrows = (way: 1 | -1, strength: number) => {
       if (strength < 0.02) return;
-      context.strokeStyle = direction === 1 ? colors.up : colors.down;
+      context.strokeStyle = colors.textAlt;
       context.lineWidth = 2;
       context.lineCap = 'round';
       context.lineJoin = 'round';
@@ -329,17 +352,18 @@ export function createLiveChart({
         const progress = calm.matches
           ? (index + 0.5) / 3
           : (arrowPhase / 2 + index / 3) % 1;
-        const y = tipY + direction * (12 - progress * 24);
+        const y = tipY + way * (12 - progress * 24);
         context.globalAlpha = strength * Math.sin(progress * Math.PI) ** 1.4;
         context.beginPath();
-        context.moveTo(arrowX - 4.5, y + direction * 2.25);
-        context.lineTo(arrowX, y - direction * 2.25);
-        context.lineTo(arrowX + 4.5, y + direction * 2.25);
+        context.moveTo(arrowX - 4.5, y + way * 2.25);
+        context.lineTo(arrowX, y - way * 2.25);
+        context.lineTo(arrowX + 4.5, y + way * 2.25);
         context.stroke();
       }
     };
-    drawArrows(1, heading);
-    drawArrows(-1, -heading);
+    const arrowStrength = 0.6 + energy * 0.4;
+    drawArrows(1, heading * arrowStrength);
+    drawArrows(-1, -heading * arrowStrength);
 
     // Live dot
     const pulse = (market.now % 2) / 2;
@@ -420,7 +444,10 @@ export function createLiveChart({
 
   const scrub = (event: PointerEvent) => {
     const bounds = canvas.getBoundingClientRect();
-    scrubX = ((event.clientX - bounds.left) / bounds.width) * host.clientWidth;
+    const x = ((event.clientX - bounds.left) / bounds.width) * host.clientWidth;
+    // The trades on the left are not part of the price line.
+    if (x < SCREEN_EDGE + FEED_WIDTH) endScrub();
+    else scrubX = x;
   };
   const endScrub = () => {
     if (scrubX === null) return;

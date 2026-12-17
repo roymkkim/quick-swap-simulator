@@ -3202,10 +3202,15 @@ export function installTradingViewChart(
     });
   };
 
-  /** Everything on the page that quotes the live price, about once a second. */
+  /** Everything on the page that quotes the live price. */
   const showLivePrice = () => {
     if (!market) return;
-    const direction = market.price >= livePrice ? 1 : -1;
+    if (statVolume) setText(statVolume, formatCompactUsd(volume24h));
+    setText(inlineVolume, formatCompactUsd(volume24h));
+    // The rest only changes when the price really moves.
+    const move = market.price / livePrice - 1;
+    if (Math.abs(move) < 0.001) return;
+    const direction = move > 0 ? 1 : -1;
     livePrice = market.price;
     high24h = Math.max(high24h, livePrice);
     const frameWindow = frameDocument.defaultView as
@@ -3241,7 +3246,6 @@ export function installTradingViewChart(
     if (statMarketCap) {
       setText(statMarketCap, formatCompactUsd(token.supply * livePrice));
     }
-    if (statVolume) setText(statVolume, formatCompactUsd(volume24h));
     if (statHigh) setText(statHigh, `$${high24h.toFixed(5)}`);
     showPositionValue();
     socialFeed?.update(livePrice);
@@ -3277,7 +3281,7 @@ export function installTradingViewChart(
       liveChart.frame(seconds);
       sinceUpdate += seconds;
       // Long enough for the digits to finish rolling.
-      if (sinceUpdate < 1.1) return;
+      if (sinceUpdate < 0.5) return;
       sinceUpdate = 0;
       showLivePrice();
     };

@@ -92,16 +92,28 @@ export const POSITION_ROW_ATTRIBUTE = 'data-position-row';
 
 export type TabId = 'positions' | 'social' | 'info' | 'activity';
 
-export const CONTENT_TABS: { id: TabId; label: string; blocks: BlockId[] }[] = [
+const CONTENT_TABS: { id: TabId; label: string; blocks: BlockId[] }[] = [
   {
     id: 'positions',
     label: 'Positions',
     blocks: POSITION_BLOCKS,
   },
   { id: 'social', label: 'Social', blocks: ['social'] },
-  { id: 'info', label: 'Info', blocks: ['security', 'stats', 'about'] },
+  {
+    id: 'info',
+    label: 'Info',
+    blocks: ['insights', 'security', 'stats', 'about'],
+  },
   { id: 'activity', label: 'Activity', blocks: ['activity'] },
 ];
+
+/** Meme coins are about the conversation, so Social comes first for them. */
+export const contentTabsFor = (token: TokenId) =>
+  token === 'moonboy'
+    ? [...CONTENT_TABS].sort(
+        (a, b) => Number(b.id === 'social') - Number(a.id === 'social'),
+      )
+    : CONTENT_TABS;
 
 /** The tab that holds a block, or undefined for blocks above the tabs. */
 export const tabOf = (id: BlockId) =>
