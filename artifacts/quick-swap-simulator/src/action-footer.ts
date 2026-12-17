@@ -6,12 +6,7 @@ export const ACTION_FOOTER_ID = 'layout-action-footer';
 interface ActionFooterOptions {
   frameDocument: Document;
   color: Record<'text' | 'textAlt' | 'section' | 'success' | 'inverse', string>;
-  makeIcon: (
-    name: IconName,
-    size: number,
-    color: string,
-    phosphorSize?: number,
-  ) => HTMLElement;
+  makeIcon: (name: IconName, size: number, color: string) => HTMLElement;
   onBuy: () => void;
   onSwap: () => void;
 }
@@ -102,7 +97,7 @@ export function makeActionFooter({
       justifyContent: 'center',
       gap: '8px',
       height: isCarousel ? '48px' : '56px',
-      borderRadius: '16px',
+      borderRadius: '999px',
       background: color.section,
       color: color.text,
       fontSize: '16px',
@@ -155,9 +150,8 @@ export function makeActionFooter({
       flex: '1',
       alignItems: 'center',
       justifyContent: 'center',
-      gap: '4px',
       height: '56px',
-      borderRadius: '16px',
+      borderRadius: '999px',
       border: `1px solid ${color.success}`,
       background: isPrimary ? color.success : 'transparent',
       color: isPrimary ? color.inverse : color.success,
@@ -166,28 +160,23 @@ export function makeActionFooter({
       lineHeight: '24px',
       letterSpacing: '-0.01em',
     });
-    // Points up, where the actions appear, and flips once they are open.
-    const arrow = makeIcon('chevron_right', 20, 'currentColor', 14);
-    arrow.style.transition = transition(`transform 300ms ${EASE}`);
-    button.append(label, arrow);
+    button.append(label);
     button.addEventListener('click', () =>
       setOpen(openIndex === index ? null : index),
     );
-    return { button, arrow };
+    return button;
   });
   const row = frameDocument.createElement('div');
   Object.assign(row.style, { display: 'flex', gap: '12px' });
-  row.append(...buttons.map(({ button }) => button));
+  row.append(...buttons);
   element.append(drawer, row);
 
   function setOpen(next: number | null) {
     const wasOpen = openIndex !== null;
     const changed = next !== openIndex;
     openIndex = next;
-    buttons.forEach(({ button, arrow }, index) => {
-      const isOpen = index === next;
-      button.setAttribute('aria-expanded', String(isOpen));
-      arrow.style.transform = `rotate(${isOpen ? 90 : -90}deg)`;
+    buttons.forEach((button, index) => {
+      button.setAttribute('aria-expanded', String(index === next));
     });
     if (next !== null && changed) {
       renderActions(next);
@@ -212,7 +201,7 @@ export function makeActionFooter({
   };
   const closeOnEscape = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || openIndex === null) return;
-    buttons[openIndex].button.focus();
+    buttons[openIndex].focus();
     setOpen(null);
   };
   const handleLayoutMessage = (event: MessageEvent) => {

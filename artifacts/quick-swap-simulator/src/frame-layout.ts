@@ -219,6 +219,7 @@ export function applyPageLayout(
   if (!frameDocument || !scroller) return;
 
   frameDocument.documentElement.dataset.theme = config.theme;
+  frameDocument.documentElement.dataset.header = config.header;
   if (scroller.dataset.theme !== config.theme) {
     // Redraws the chart, so only when the theme really changes.
     scroller.dataset.theme = config.theme;
@@ -292,7 +293,7 @@ export function applyPageLayout(
 
   const blocks = config.blocks.map((block) => ({
     ...block,
-    visible: block.visible && isBlockAvailable(block.id, config.token),
+    visible: block.visible && isBlockAvailable(block.id, config),
   }));
   const visibleBlocks = blocks.filter((block) => block.visible);
   const tabs =

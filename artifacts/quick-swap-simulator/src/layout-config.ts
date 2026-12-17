@@ -131,9 +131,14 @@ export const contentTabsFor = (token: TokenId) =>
 export const tabOf = (id: BlockId) =>
   CONTENT_TABS.find((tab) => tab.blocks.includes(id))?.id;
 
-/** Some sections only exist for some tokens. */
-export const isBlockAvailable = (id: BlockId, token: TokenId) =>
-  !TOKENS[token].hiddenBlocks.includes(id);
+/** Whether a section has a place on this page at all. */
+export const isBlockAvailable = (
+  id: BlockId,
+  { token, footer }: Pick<LayoutConfig, 'token' | 'footer'>,
+) =>
+  !TOKENS[token].hiddenBlocks.includes(id) &&
+  // Transfer and Trade hold these actions themselves.
+  !(id === 'actions' && footer === 'transfer-trade');
 
 const BLOCK_IDS = Object.keys(BLOCK_LABELS) as BlockId[];
 
@@ -157,7 +162,7 @@ const DEFAULT_LAYOUT: LayoutConfig = {
   subpageHeader: 'standard',
   theme: 'dark',
   icons: 'material',
-  header: 'demo',
+  header: 'condensed',
   edges: 'solid',
   price: 'price',
   priceLabel: 'filled',
@@ -264,7 +269,7 @@ const CHOICES = {
   subpageHeader: ['standard', 'compact'],
   theme: ['dark', 'light'],
   icons: ['material', 'phosphor'],
-  header: ['demo', 'condensed'],
+  header: ['condensed', 'demo'],
   edges: ['solid', 'scrim'],
   price: ['price', 'switch', 'side', 'inline', 'inline-switch'],
   priceLabel: ['filled', 'text'],

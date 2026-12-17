@@ -130,8 +130,8 @@ export function SimulatorPanel({
             label="Header"
             value={config.header}
             options={[
-              ['demo', 'Token Details'],
               ['condensed', 'Condensed'],
+              ['demo', 'Token Details'],
             ]}
             onChange={(header) => onChange({ header }, 'page')}
           />
@@ -222,7 +222,7 @@ export function SimulatorPanel({
                 (block) =>
                   block.visible &&
                   POSITION_BLOCKS.includes(block.id) &&
-                  isBlockAvailable(block.id, config.token),
+                  isBlockAvailable(block.id, config),
               );
               if (first) onReveal(first.id);
             }}
@@ -321,6 +321,7 @@ export function SimulatorPanel({
           <SectionOrder
             blocks={config.blocks}
             token={config.token}
+            footer={config.footer}
             tabbed={config.content === 'tabs'}
             onChange={(blocks) => onChange({ blocks }, 'page')}
             onReveal={onReveal}
@@ -602,18 +603,22 @@ const FOOTER_OPTIONS: [FooterLayout, string][] = [
 function SectionOrder({
   blocks,
   token,
+  footer,
   tabbed,
   onChange,
   onReveal,
 }: {
   blocks: Block[];
   token: TokenId;
+  footer: FooterLayout;
   /** Sections then move within their tab only. */
   tabbed: boolean;
   onChange: (blocks: Block[]) => void;
   onReveal: (id: BlockId) => void;
 }) {
-  const available = blocks.filter((block) => isBlockAvailable(block.id, token));
+  const available = blocks.filter((block) =>
+    isBlockAvailable(block.id, { token, footer }),
+  );
   const groups: { label?: string; items: Block[] }[] = tabbed
     ? [
         {

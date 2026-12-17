@@ -2384,7 +2384,7 @@ export function installTradingViewChart(
         flex: '1',
         height: '48px',
         border: '0',
-        borderRadius: '12px',
+        borderRadius: '999px',
         background: COLOR.section,
         color: COLOR.text,
         fontFamily: 'Geist, sans-serif',

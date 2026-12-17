@@ -1,8 +1,8 @@
 import type { PriceLabel } from '@/layout-config';
 import type { LiveMarket, Trade } from '@/live-market';
 
-/** Seconds of price history between the trades and the live dot. */
-const WINDOW_SECONDS = 30;
+/** Seconds of price history from the edge of the screen to the live dot. */
+const WINDOW_SECONDS = 40;
 const SCREEN_EDGE = 16;
 /** Room right of the dot for the direction arrows. */
 const ARROW_SPACE = 40;
@@ -154,7 +154,14 @@ export function createLiveChart({
     const plotBottom = height - AXIS_HEIGHT - 10;
     const priceWidth = context.measureText(formatPrice(market.price)).width;
     const tipX = width - SCREEN_EDGE - priceWidth - ARROW_SPACE;
-    const startX = SCREEN_EDGE + FEED_WIDTH - 8;
+    const startX = 0;
+    // The line stays faint behind the trades and is solid well past them.
+    const feedEnd = SCREEN_EDGE + FEED_WIDTH;
+    const strengthAt = (x: number) => {
+      const behind = 0.1 + 0.22 * clamp(x / feedEnd);
+      const beyond = clamp((x - feedEnd) / ((tipX - feedEnd) * 0.6));
+      return behind + (1 - behind) * beyond * beyond * (3 - 2 * beyond);
+    };
     const perSecond = (tipX - startX) / WINDOW_SECONDS;
     const xOf = (time: number) => tipX - (market.now - time) * perSecond;
     const points = market.history.filter((point) => xOf(point.time) >= startX);
@@ -228,8 +235,7 @@ export function createLiveChart({
       Math.floor((market.now - WINDOW_SECONDS) / TIME_STEP) * TIME_STEP;
     for (let time = firstTick; time <= market.now; time += TIME_STEP) {
       const x = xOf(time);
-      context.globalAlpha =
-        clamp((x - startX - 24) / 24) * clamp((tipX + 12 - x) / 24);
+      context.globalAlpha = clamp((x - 30) / 24) * clamp((tipX + 12 - x) / 24);
       context.fillText(
         new Date(time * 1000).toLocaleTimeString('en-US', {
           hourCycle: 'h23',
@@ -248,13 +254,13 @@ export function createLiveChart({
     context.lineWidth = 1;
     context.setLineDash([3, 4]);
     context.beginPath();
-    context.moveTo(startX + 24, tipY);
+    context.moveTo(feedEnd + 16, tipY);
     context.lineTo(tipX - 8, tipY);
     context.stroke();
     context.setLineDash([]);
     context.globalAlpha = 1;
 
-    // The line fades in from the trades.
+    // The line reaches the edge of the screen, under the trades.
     const path = new Path2D();
     points.forEach((point, index) => {
       const x = xOf(point.time);
@@ -262,14 +268,15 @@ export function createLiveChart({
       else path.lineTo(x, yOf(point.price));
     });
     path.lineTo(tipX, tipY);
-    const fadeEnd = clamp(56 / (tipX - startX));
-    const fadeIn = (color: string) => {
+    const fadeIn = () => {
       const gradient = context.createLinearGradient(startX, 0, tipX, 0);
-      gradient.addColorStop(
-        0,
-        color.replace('rgb(', 'rgba(').replace(')', ',0)'),
-      );
-      gradient.addColorStop(fadeEnd, color);
+      for (let stop = 0; stop <= 1; stop += 0.05) {
+        const strength = strengthAt(stop * tipX);
+        gradient.addColorStop(
+          stop,
+          lineColor.replace('rgb(', 'rgba(').replace(')', `,${strength})`),
+        );
+      }
       return gradient;
     };
     if (points.length > 1) {
@@ -294,7 +301,7 @@ export function createLiveChart({
           1,
           lineColor.replace('rgb(', 'rgba(').replace(')', ',0)'),
         );
-        context.globalAlpha = 0.2 * clamp(index / strips / fadeEnd / 1.6);
+        context.globalAlpha = 0.2 * strengthAt(index * stripWidth) ** 1.5;
         context.fillStyle = fill;
         context.fillRect(
           startX + index * stripWidth,
@@ -304,7 +311,7 @@ export function createLiveChart({
         );
       }
       context.restore();
-      context.strokeStyle = fadeIn(lineColor);
+      context.strokeStyle = fadeIn();
       context.lineWidth = 2;
       context.lineJoin = 'round';
       context.lineCap = 'round';
@@ -430,7 +437,7 @@ export function createLiveChart({
     }
 
     if (scrubX === null) return;
-    const x = clamp(scrubX, startX + 8, tipX);
+    const x = clamp(scrubX, startX, tipX);
     const time = market.now - (tipX - x) / perSecond;
     const point =
       points.find((item) => item.time >= time) ?? points[points.length - 1];
@@ -460,10 +467,7 @@ export function createLiveChart({
 
   const scrub = (event: PointerEvent) => {
     const bounds = canvas.getBoundingClientRect();
-    const x = ((event.clientX - bounds.left) / bounds.width) * host.clientWidth;
-    // The trades on the left are not part of the price line.
-    if (x < SCREEN_EDGE + FEED_WIDTH) endScrub();
-    else scrubX = x;
+    scrubX = ((event.clientX - bounds.left) / bounds.width) * host.clientWidth;
   };
   const endScrub = () => {
     if (scrubX === null) return;

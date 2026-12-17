@@ -349,7 +349,7 @@ export function makeIndicatorControls({
         display: 'flex',
         gap: '2px',
         padding: '2px',
-        borderRadius: '10px',
+        borderRadius: '999px',
         background: color.onSheet,
       });
       group.setAttribute('role', 'group');
@@ -363,7 +363,7 @@ export function makeIndicatorControls({
               {
                 height: '32px',
                 padding: '0 12px',
-                borderRadius: '8px',
+                borderRadius: '999px',
                 background: isActive ? color.sheet : 'transparent',
                 color: isActive ? color.text : color.textAlt,
                 fontSize: '14px',
@@ -531,7 +531,7 @@ export function makeIndicatorControls({
     flexShrink: '0',
     gap: '2px',
     padding: '2px',
-    borderRadius: '10px',
+    borderRadius: '999px',
     background: color.section,
   });
   modes.setAttribute('role', 'group');
@@ -629,7 +629,7 @@ export function makeIndicatorControls({
             justifyContent: 'center',
             width: '36px',
             height: '28px',
-            borderRadius: '8px',
+            borderRadius: '999px',
             background: isActive ? color.onSheet : 'transparent',
           },
           makeIcon(icon, 18, isActive ? color.text : color.textAlt, 16),
