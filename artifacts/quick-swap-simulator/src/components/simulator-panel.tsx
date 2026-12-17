@@ -169,6 +169,16 @@ export function SimulatorPanel({
             onChange={(chartHeight) => onChange({ chartHeight }, 'page')}
           />
           <Choice
+            label="Price label"
+            description="Current price on the chart"
+            value={config.priceLabel}
+            options={[
+              ['filled', 'Filled'],
+              ['text', 'Text'],
+            ]}
+            onChange={(priceLabel) => onChange({ priceLabel }, 'page')}
+          />
+          <Choice
             label="Time range"
             description="Time range buttons"
             value={config.timeRange}

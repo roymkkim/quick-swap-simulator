@@ -15,6 +15,8 @@ export type PriceReadout =
   'price' | 'switch' | 'side' | 'inline' | 'inline-switch';
 /** Where technical indicators are chosen: a row over the chart, or a sheet. */
 export type IndicatorPicker = 'off' | 'row' | 'icon';
+/** The current price on the chart's scale: in a filled tag, or just text. */
+export type PriceLabel = 'filled' | 'text';
 export type TimeRangeColor = 'green' | 'muted';
 /** Full stacks every section; tabs groups those below the chart. */
 export type ContentLayout = 'full' | 'tabs';
@@ -58,6 +60,7 @@ export interface LayoutConfig {
   header: HeaderMode;
   edges: EdgeStyle;
   price: PriceReadout;
+  priceLabel: PriceLabel;
   timeRange: TimeRangeColor;
   indicators: IndicatorPicker;
   content: ContentLayout;
@@ -157,6 +160,7 @@ const DEFAULT_LAYOUT: LayoutConfig = {
   header: 'demo',
   edges: 'solid',
   price: 'price',
+  priceLabel: 'filled',
   timeRange: 'green',
   indicators: 'off',
   content: 'full',
@@ -263,6 +267,7 @@ const CHOICES = {
   header: ['demo', 'condensed'],
   edges: ['solid', 'scrim'],
   price: ['price', 'switch', 'side', 'inline', 'inline-switch'],
+  priceLabel: ['filled', 'text'],
   timeRange: ['green', 'muted'],
   indicators: ['off', 'row', 'icon'],
   content: ['full', 'tabs'],

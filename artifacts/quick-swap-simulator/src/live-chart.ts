@@ -1,3 +1,4 @@
+import type { PriceLabel } from '@/layout-config';
 import type { LiveMarket, Trade } from '@/live-market';
 
 /** Seconds of price history between the trades and the live dot. */
@@ -102,6 +103,7 @@ export function createLiveChart({
   let arrowPhase = 0;
   let sinceDraw = Infinity;
   let scrubX: number | null = null;
+  let priceLabel: PriceLabel = 'filled';
   const labels = new Map<number, number>();
   const feed: FeedRow[] = [];
   const waiting: Trade[] = [];
@@ -407,13 +409,25 @@ export function createLiveChart({
       context.textAlign = 'left';
       context.fillText(text, left + 4, y + 0.5);
     };
-    drawTag(
-      formatPrice(market.price),
-      width - SCREEN_EDGE + 4,
-      tipY,
-      lineColor,
-      colors.inverse,
-    );
+    if (priceLabel === 'text') {
+      context.font = `600 12px ${FONT}`;
+      context.fillStyle = lineColor;
+      context.textAlign = 'right';
+      context.fillText(
+        formatPrice(market.price),
+        width - SCREEN_EDGE,
+        tipY + 0.5,
+      );
+      context.font = `400 12px ${FONT}`;
+    } else {
+      drawTag(
+        formatPrice(market.price),
+        width - SCREEN_EDGE + 4,
+        tipY,
+        lineColor,
+        colors.inverse,
+      );
+    }
 
     if (scrubX === null) return;
     const x = clamp(scrubX, startX + 8, tipX);
@@ -482,6 +496,10 @@ export function createLiveChart({
       visible = next;
       canvas.style.display = next ? 'block' : 'none';
       if (!next) endScrub();
+      sinceDraw = Infinity;
+    },
+    setPriceLabel(next: PriceLabel) {
+      priceLabel = next;
       sinceDraw = Infinity;
     },
     refreshColors() {

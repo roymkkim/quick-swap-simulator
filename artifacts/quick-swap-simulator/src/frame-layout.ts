@@ -250,6 +250,10 @@ export function applyPageLayout(
     indicatorRow.style.display = 'none';
   }
   frame.contentWindow?.postMessage(
+    { type: 'quick-swap-price-label', style: config.priceLabel },
+    '*',
+  );
+  frame.contentWindow?.postMessage(
     { type: 'quick-swap-indicators', picker: config.indicators },
     '*',
   );

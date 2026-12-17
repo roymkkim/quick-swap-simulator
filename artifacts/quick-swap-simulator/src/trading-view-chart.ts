@@ -7,6 +7,7 @@ import {
   type ChartHeight,
   type HeaderMode,
   type IndicatorPicker,
+  type PriceLabel,
   type PriceReadout,
   type TimeRangeColor,
 } from '@/layout-config';
@@ -1456,6 +1457,7 @@ export function installTradingViewChart(
     insightVideo.defaultMuted = true;
     insightVideo.autoplay = false;
     insightVideo.loop = false;
+    insightVideo.className = 'quick-swap-insight-video';
     insightVideo.playsInline = true;
     insightVideo.setAttribute('muted', '');
     insightVideo.setAttribute('playsinline', '');
@@ -1474,7 +1476,7 @@ export function installTradingViewChart(
       border: '0',
       transform: 'translateZ(0)',
     });
-    if (!token.live) insightsContent.append(insightVideo);
+    insightsContent.append(insightVideo);
 
     const makeInsightSection = (title: string, body: string) => {
       const section = frameDocument.createElement('section');
@@ -2991,7 +2993,7 @@ export function installTradingViewChart(
     tag.style.textAlign = 'right';
     tag.style.padding = '1px 4px';
     tag.style.fontSize = '12px';
-    tag.style.fontWeight = '400';
+    tag.style.fontWeight = tag.dataset.priceLabel === 'text' ? '600' : '400';
     tag.style.lineHeight = '14px';
     tag.style.fontFamily = 'Geist, Inter, sans-serif';
   };
@@ -3132,6 +3134,10 @@ export function installTradingViewChart(
     }
     :root[data-theme='light'] {
       --qs-indicator-third: #b0379a;
+    }
+    /* The banner is drawn in gray on black. */
+    :root[data-theme='light'] .quick-swap-insight-video {
+      filter: invert(1);
     }
     @keyframes quick-swap-live-mark {
       50% {
@@ -3530,6 +3536,35 @@ export function installTradingViewChart(
     handleIndicatorsMessage,
   );
 
+  /** Leaves out the scale numbers that the current price would cover. */
+  const formatScale = (prices: number[]) => {
+    const current = activeSeries?.priceToCoordinate(livePrice);
+    return prices.map((price) => {
+      const y = activeSeries?.priceToCoordinate(price);
+      const isCovered =
+        typeof current === 'number' &&
+        typeof y === 'number' &&
+        Math.abs(y - current) < 15;
+      return isCovered ? '' : formatPrice(price);
+    });
+  };
+
+  const handlePriceLabelMessage = (event: MessageEvent) => {
+    if (event.data?.type !== 'quick-swap-price-label') return;
+    const style = event.data.style as PriceLabel;
+    const isText = style === 'text';
+    Object.assign(lastPriceTag.style, {
+      background: isText ? 'transparent' : COLOR.success,
+      color: isText ? COLOR.success : COLOR.inverse,
+    });
+    lastPriceTag.dataset.priceLabel = style;
+    liveChart?.setPriceLabel(style);
+  };
+  frameDocument.defaultView?.addEventListener(
+    'message',
+    handlePriceLabelMessage,
+  );
+
   const showSeries = (mode: 'line' | 'candles') => {
     layers.clear();
     if (activeSeries) chart.removeSeries(activeSeries);
@@ -3550,6 +3585,7 @@ export function installTradingViewChart(
         priceFormat: {
           type: 'custom',
           formatter: formatPrice,
+          tickmarksFormatter: formatScale,
           minMove: 10 ** -token.decimals,
         },
       });
@@ -3568,6 +3604,7 @@ export function installTradingViewChart(
         priceFormat: {
           type: 'custom',
           formatter: formatPrice,
+          tickmarksFormatter: formatScale,
           minMove: 10 ** -token.decimals,
         },
       });
@@ -3732,6 +3769,10 @@ export function installTradingViewChart(
     liveChart?.destroy();
     actionFooter.destroy();
     indicatorControls.destroy();
+    frameDocument.defaultView?.removeEventListener(
+      'message',
+      handlePriceLabelMessage,
+    );
     indicatorButton.remove();
     if (chartModeButton) chartModeButton.style.display = '';
     frameDocument.defaultView?.removeEventListener(
