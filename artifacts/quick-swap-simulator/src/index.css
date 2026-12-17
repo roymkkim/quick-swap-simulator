@@ -281,6 +281,24 @@ body * {
   cursor: inherit;
 }
 
+/* The tap cursor belongs to the phone; the panel is a regular tool. */
+.simulator-panel {
+  cursor: default;
+  color-scheme: dark;
+}
+
+.simulator-panel button:not(:disabled) {
+  cursor: pointer;
+}
+
+.simulator-panel .simulator-grab:not(:disabled) {
+  cursor: grab;
+}
+
+.simulator-panel .simulator-grab:active {
+  cursor: grabbing;
+}
+
 button,
 a,
 iframe {

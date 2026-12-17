@@ -1,0 +1,263 @@
+export type Theme = 'dark' | 'light';
+export type HeaderMode = 'demo' | 'condensed';
+/** How content meets the fixed header and footer while scrolling. */
+export type EdgeStyle = 'solid' | 'scrim';
+/**
+ * switch: arrows beside the price swap it for market cap.
+ * side: market cap sits on the right and taps through to 24h volume.
+ */
+export type PriceReadout = 'price' | 'switch' | 'side';
+export type TimeRangeColor = 'green' | 'muted';
+/** Full stacks every section; tabs groups those below the chart. */
+export type ContentLayout = 'full' | 'tabs';
+export type ChartHeight = 'short' | 'standard' | 'tall';
+export type FooterLayout = 'full' | 'swap-buy' | 'buy-flash' | 'buy';
+export type SheetLayout =
+  'slider' | 'slider-card' | 'keypad' | 'keypad-large' | 'row';
+export type QuoteStyle = 'page' | 'inline';
+export type SubpageHeader = 'standard' | 'compact';
+export type BlockId =
+  | 'chart'
+  | 'actions'
+  | 'insights'
+  | 'position'
+  | 'perps'
+  | 'earnings'
+  | 'security'
+  | 'stats'
+  | 'about'
+  | 'activity';
+
+export interface Block {
+  id: BlockId;
+  visible: boolean;
+}
+
+export interface LayoutConfig {
+  sheet: SheetLayout;
+  quote: QuoteStyle;
+  sheetHeaderDetail: boolean;
+  subpageHeader: SubpageHeader;
+  theme: Theme;
+  header: HeaderMode;
+  edges: EdgeStyle;
+  price: PriceReadout;
+  timeRange: TimeRangeColor;
+  content: ContentLayout;
+  chartHeight: ChartHeight;
+  footer: FooterLayout;
+  blocks: Block[];
+  highPriceImpact: boolean;
+  continuousHaptics: boolean;
+  animateFlash: boolean;
+}
+
+/** Marks the token page elements that belong to each movable block. */
+export const LAYOUT_BLOCK_ATTRIBUTE = 'data-layout-block';
+
+export const CHART_HEIGHTS: Record<ChartHeight, number> = {
+  short: 160,
+  standard: 240,
+  tall: 320,
+};
+
+/** Ethereum figures from CoinGecko, December 17, 2026, 15:23 UTC. */
+export const MARKET_CAP = 179_130_672_547;
+export const VOLUME_24H = 12_647_430_458;
+
+export const BLOCK_LABELS: Record<BlockId, string> = {
+  chart: 'Chart',
+  actions: 'Action buttons',
+  insights: 'Market insights',
+  position: 'Your position',
+  perps: 'Perps position',
+  earnings: 'Earnings',
+  security: 'Security and trust',
+  stats: 'Stats',
+  about: 'About',
+  activity: 'Activity',
+};
+
+export type TabId = 'positions' | 'info' | 'activity';
+
+export const CONTENT_TABS: { id: TabId; label: string; blocks: BlockId[] }[] = [
+  {
+    id: 'positions',
+    label: 'Positions',
+    blocks: ['position', 'perps', 'earnings'],
+  },
+  { id: 'info', label: 'Info', blocks: ['security', 'stats', 'about'] },
+  { id: 'activity', label: 'Activity', blocks: ['activity'] },
+];
+
+/** The tab that holds a block, or undefined for blocks above the tabs. */
+export const tabOf = (id: BlockId) =>
+  CONTENT_TABS.find((tab) => tab.blocks.includes(id))?.id;
+
+const BLOCK_IDS = Object.keys(BLOCK_LABELS) as BlockId[];
+
+/** Lists the given blocks first, in order; the rest follow, hidden. */
+export function blocksFrom(visible: BlockId[]): Block[] {
+  const shown = [...new Set(visible)].filter((id) => BLOCK_IDS.includes(id));
+  return [
+    ...shown.map((id) => ({ id, visible: true })),
+    ...BLOCK_IDS.filter((id) => !shown.includes(id)).map((id) => ({
+      id,
+      visible: false,
+    })),
+  ];
+}
+
+/** Reset returns here, and links only store differences. */
+export const DEFAULT_LAYOUT: LayoutConfig = {
+  sheet: 'slider',
+  quote: 'page',
+  sheetHeaderDetail: false,
+  subpageHeader: 'standard',
+  theme: 'dark',
+  header: 'demo',
+  edges: 'solid',
+  price: 'price',
+  timeRange: 'green',
+  content: 'full',
+  chartHeight: 'standard',
+  footer: 'full',
+  blocks: blocksFrom(BLOCK_IDS),
+  highPriceImpact: false,
+  continuousHaptics: true,
+  animateFlash: true,
+};
+
+export const PAGE_PRESETS: { label: string; blocks: Block[] }[] = [
+  { label: 'Default', blocks: DEFAULT_LAYOUT.blocks },
+  {
+    label: 'Position first',
+    blocks: blocksFrom([
+      'position',
+      'perps',
+      'earnings',
+      'chart',
+      'actions',
+      'insights',
+      'activity',
+      'security',
+      'stats',
+      'about',
+    ]),
+  },
+  {
+    label: 'Research',
+    blocks: blocksFrom([
+      'chart',
+      'insights',
+      'stats',
+      'security',
+      'about',
+      'position',
+    ]),
+  },
+  { label: 'Minimal', blocks: blocksFrom(['chart', 'position']) },
+];
+
+export function sameBlocks(a: Block[], b: Block[]) {
+  const visible = (blocks: Block[]) =>
+    blocks
+      .filter((block) => block.visible)
+      .map((block) => block.id)
+      .join();
+  return visible(a) === visible(b);
+}
+
+/** The slider layout has no room for an inline quote; it always opens a page. */
+export const supportsInlineQuote = (sheet: SheetLayout) => sheet !== 'slider';
+export const supportsHeaderDetail = (sheet: SheetLayout) =>
+  sheet === 'slider' || sheet === 'keypad';
+
+/** Props understood by the compiled prototype in quick-swap-simulator.html. */
+export function toPrototypeProps(config: LayoutConfig) {
+  const inline = supportsInlineQuote(config.sheet) && config.quote === 'inline';
+  const hasSlider = config.sheet === 'slider' || config.sheet === 'slider-card';
+  const inputVariant = {
+    slider: 'fixed-panel',
+    'slider-card': 'slider',
+    keypad: 'fixed-panel',
+    'keypad-large': 'keypad',
+    row: 'form',
+  }[config.sheet];
+
+  return {
+    variant: inline && !hasSlider ? 'v1' : 'v2',
+    inputVariant,
+    fixedPanelSlider: config.sheet === 'slider',
+    quoteCardBottomSheet: config.sheet === 'slider-card' && !inline,
+    noQuoteDetails: !(
+      supportsHeaderDetail(config.sheet) && config.sheetHeaderDetail
+    ),
+    subPageVariant: config.subpageHeader,
+    highPriceImpact: config.highPriceImpact,
+    continuousHaptics: config.continuousHaptics,
+    animateFlashIcon: config.animateFlash,
+  };
+}
+
+const CHOICES = {
+  sheet: ['slider', 'slider-card', 'keypad', 'keypad-large', 'row'],
+  quote: ['page', 'inline'],
+  subpageHeader: ['standard', 'compact'],
+  theme: ['dark', 'light'],
+  header: ['demo', 'condensed'],
+  edges: ['solid', 'scrim'],
+  price: ['price', 'switch', 'side'],
+  timeRange: ['green', 'muted'],
+  content: ['full', 'tabs'],
+  chartHeight: ['short', 'standard', 'tall'],
+  footer: ['full', 'swap-buy', 'buy-flash', 'buy'],
+} as const satisfies Partial<Record<keyof LayoutConfig, readonly string[]>>;
+
+const FLAGS = [
+  'sheetHeaderDetail',
+  'highPriceImpact',
+  'continuousHaptics',
+  'animateFlash',
+] as const;
+
+export function layoutToSearch(config: LayoutConfig) {
+  const params = new URLSearchParams();
+  (Object.keys(CHOICES) as (keyof typeof CHOICES)[]).forEach((key) => {
+    if (config[key] !== DEFAULT_LAYOUT[key]) params.set(key, config[key]);
+  });
+  FLAGS.forEach((key) => {
+    if (config[key] !== DEFAULT_LAYOUT[key])
+      params.set(key, config[key] ? '1' : '0');
+  });
+  if (!sameBlocks(config.blocks, DEFAULT_LAYOUT.blocks)) {
+    params.set(
+      'sections',
+      config.blocks
+        .filter((block) => block.visible)
+        .map((block) => block.id)
+        .join('.'),
+    );
+  }
+  return params;
+}
+
+export function layoutFromSearch(search: string): LayoutConfig {
+  const params = new URLSearchParams(search);
+  const config: LayoutConfig = { ...DEFAULT_LAYOUT };
+  (Object.keys(CHOICES) as (keyof typeof CHOICES)[]).forEach((key) => {
+    const value = params.get(key);
+    if (value && (CHOICES[key] as readonly string[]).includes(value)) {
+      Object.assign(config, { [key]: value });
+    }
+  });
+  FLAGS.forEach((key) => {
+    const value = params.get(key);
+    if (value === '1' || value === '0') config[key] = value === '1';
+  });
+  const sections = params.get('sections');
+  if (sections !== null) {
+    config.blocks = blocksFrom(sections.split('.') as BlockId[]);
+  }
+  return config;
+}

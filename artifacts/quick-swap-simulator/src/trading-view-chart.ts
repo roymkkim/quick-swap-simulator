@@ -1,4 +1,15 @@
 import {
+  CHART_HEIGHTS,
+  LAYOUT_BLOCK_ATTRIBUTE,
+  MARKET_CAP,
+  VOLUME_24H,
+  type BlockId,
+  type ChartHeight,
+  type HeaderMode,
+  type PriceReadout,
+  type TimeRangeColor,
+} from '@/layout-config';
+import {
   CandlestickSeries,
   ColorType,
   CrosshairMode,
@@ -12,14 +23,33 @@ import {
   type UTCTimestamp,
 } from 'lightweight-charts';
 
-export type HeaderMode = 'demo' | 'condensed';
 type Timeframe = '1H' | '1D' | '1W' | '1M' | '1Y';
 
 const TIMEFRAMES: Timeframe[] = ['1H', '1D', '1W', '1M', '1Y'];
-const BG_DEFAULT = '#000000';
-const BG_SECTION = '#18181B';
-const BG_SUBSECTION = '#222226';
-const PRIMARY_BLUE = '#8B99FF';
+/**
+ * Theme tokens, defined for dark and light in quick-swap-simulator.html.
+ * The chart draws on a canvas, so it needs `resolveColor` instead.
+ */
+const COLOR = {
+  bg: 'var(--qs-bg)',
+  /** Every button, chip and card that sits on the page background. */
+  section: 'var(--qs-section)',
+  /** Controls and tags on top of a section, a sheet or the chart. */
+  onSheet: 'var(--qs-on-sheet)',
+  sheet: 'var(--qs-elevated2)',
+  muted: 'var(--qs-muted)',
+  text: 'var(--qs-text)',
+  textAlt: 'var(--qs-text-alt)',
+  textMuted: 'var(--qs-text-muted)',
+  inverse: 'var(--qs-inverse)',
+  border: 'var(--qs-border)',
+  overlay: 'var(--qs-overlay)',
+  primary: 'var(--qs-primary)',
+  success: 'var(--qs-success)',
+  successMuted: 'var(--qs-success-muted)',
+  error: 'var(--qs-error)',
+} as const;
+type Color = (typeof COLOR)[keyof typeof COLOR];
 const LIVE_PRICE = 2255.8;
 const CHART_END_TIME = 1_755_838_500 as UTCTimestamp;
 
@@ -90,10 +120,19 @@ export function installTradingViewChart(
 ) {
   const frameDocument = frame.contentDocument;
   if (!frameDocument) return;
+  const resolveColor = (color: Color) => {
+    const name = color.slice(4, -1);
+    return (
+      frameDocument.defaultView
+        ?.getComputedStyle(frameDocument.documentElement)
+        .getPropertyValue(name)
+        .trim() || '#000'
+    );
+  };
 
-  frameDocument.documentElement.style.background = '#000';
+  frameDocument.documentElement.style.background = COLOR.bg;
   frameDocument.documentElement.style.overflow = '';
-  frameDocument.body.style.background = '#000';
+  frameDocument.body.style.background = COLOR.bg;
   frameDocument.body.style.overflow = '';
   const mobileBackgroundStyle = frameDocument.createElement('style');
   mobileBackgroundStyle.textContent = `
@@ -105,7 +144,7 @@ export function installTradingViewChart(
     }
     .bg-\\[\\#131416\\],
     #phone-screen {
-      background: #000 !important;
+      background: var(--qs-bg) !important;
     }
     .phone-frame {
       background: linear-gradient(160deg, #4a4a4c 0%, #1c1c1e 35%, #2a2a2c 70%, #3f3f41 100%) !important;
@@ -124,7 +163,7 @@ export function installTradingViewChart(
   frameDocument.querySelectorAll<HTMLElement>(
     '.bg-\\[\\#131416\\], #phone-screen',
   ).forEach((el) => {
-    el.style.background = '#000';
+    el.style.background = COLOR.bg;
   });
   frameDocument.querySelectorAll<HTMLElement>('.bg-slate-100').forEach((el) => {
     el.style.background = '#0a0a0a';
@@ -132,7 +171,7 @@ export function installTradingViewChart(
   const tokenDetailsFooter = frameDocument.querySelector<HTMLElement>(
     '.absolute.bottom-0.left-0.right-0.z-20',
   );
-  if (tokenDetailsFooter) tokenDetailsFooter.style.background = '#000';
+  if (tokenDetailsFooter) tokenDetailsFooter.style.background = COLOR.bg;
 
   const originalChart = frameDocument.querySelector<SVGElement>(
     'svg[viewBox="0 0 360 240"]',
@@ -236,6 +275,8 @@ export function installTradingViewChart(
         'M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1Zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2Zm0 16H8V7h11v14Z',
       info_outline:
         'M11 17h2v-6h-2v6Zm1-15C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2Zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8ZM11 9h2V7h-2v2Z',
+      swap_vert:
+        'M16 17.01V10h-2v7.01h-3L15 21l4-3.99h-3ZM9 3 5 6.99h3V14h2V6.99h3L9 3Z',
       add: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2Z',
       north_east:
         'M9 5v2h6.59L4 18.59 5.41 20 17 8.41V15h2V5H9Z',
@@ -330,7 +371,7 @@ export function installTradingViewChart(
   });
   condensedCopy.append(
     makeText('Ethereum', {
-      color: '#fff',
+      color: COLOR.text,
       fontSize: '16px',
       fontWeight: '600',
       lineHeight: '20px',
@@ -346,7 +387,7 @@ export function installTradingViewChart(
   });
   addressRow.append(
     makeText(condensedAddress, {
-      color: '#9B9B9B',
+      color: COLOR.textAlt,
       fontSize: '14px',
       fontWeight: '400',
       lineHeight: '20px',
@@ -368,10 +409,10 @@ export function installTradingViewChart(
     border: '0',
     borderRadius: '8px',
     background: 'transparent',
-    color: '#9B9B9B',
+    color: COLOR.textAlt,
     cursor: 'pointer',
   });
-  copyButton.append(makeMaterialIcon('content_copy', 16, '#9B9B9B'));
+  copyButton.append(makeMaterialIcon('content_copy', 16, COLOR.textAlt));
   addressRow.append(copyButton);
   condensedCopy.append(addressRow);
   condensedHeader.append(condensedCopy);
@@ -381,19 +422,19 @@ export function installTradingViewChart(
   Object.assign(copyToast.style, {
     position: 'fixed',
     zIndex: '100',
-    top: '16px',
+    top: '60px',
     left: '50%',
     padding: '10px 14px',
     borderRadius: '999px',
-    background: '#fff',
-    color: '#131416',
+    background: COLOR.text,
+    color: COLOR.inverse,
     fontFamily: 'Geist, sans-serif',
     fontSize: '14px',
     fontWeight: '500',
     lineHeight: '20px',
     opacity: '0',
     pointerEvents: 'none',
-    transform: 'translate(-50%, -140%)',
+    transform: 'translate(-50%, -280%)',
     transition: 'transform 220ms ease, opacity 180ms ease',
   });
   frameDocument.body.append(copyToast);
@@ -406,7 +447,7 @@ export function installTradingViewChart(
     copyToast.style.transform = 'translate(-50%, 0)';
     copyToastTimer = frameDocument.defaultView?.setTimeout(() => {
       copyToast.style.opacity = '0';
-      copyToast.style.transform = 'translate(-50%, -140%)';
+      copyToast.style.transform = 'translate(-50%, -280%)';
     }, 2200);
   };
 
@@ -469,7 +510,7 @@ export function installTradingViewChart(
       marginTop: '32px',
       marginBottom: '32px',
       marginLeft: 'calc(50% - 50vw)',
-      borderTop: divider.style.borderTop || '1px solid rgba(180,180,181,0.20)',
+      borderTop: divider.style.borderTop || `1px solid ${COLOR.border}`,
     });
   };
   const clearSectionTopMargin = (section?: HTMLElement | null) => {
@@ -504,8 +545,8 @@ export function installTradingViewChart(
       padding: '0 6px',
       borderRadius: '6px',
       background:
-        variant === 'neutral' ? 'rgba(226,226,255,0.106)' : 'rgba(186,242,74,0.14)',
-      color: variant === 'neutral' ? '#9B9B9B' : '#BAF24A',
+        variant === 'neutral' ? COLOR.muted : COLOR.successMuted,
+      color: variant === 'neutral' ? COLOR.textAlt : COLOR.success,
       fontSize: '12px',
       fontWeight: '500',
       lineHeight: '20px',
@@ -557,7 +598,7 @@ export function installTradingViewChart(
       minWidth: '0',
     });
     const titleElement = makeText(title, {
-      color: '#fff',
+      color: COLOR.text,
       fontSize: '16px',
       fontWeight: '500',
       lineHeight: '24px',
@@ -570,7 +611,7 @@ export function installTradingViewChart(
     copy.append(titleRow);
     copy.append(
       makeText(subtitle, {
-        color: '#9B9B9B',
+        color: COLOR.textAlt,
         fontSize: '14px',
         fontWeight: '400',
         lineHeight: '22px',
@@ -585,13 +626,13 @@ export function installTradingViewChart(
     });
     right.append(
       makeText(amount, {
-        color: '#fff',
+        color: COLOR.text,
         fontSize: '16px',
         fontWeight: '500',
         lineHeight: '24px',
       }),
       makeText(change, {
-        color: '#BAF24A',
+        color: COLOR.success,
         fontSize: '14px',
         fontWeight: '400',
         lineHeight: '22px',
@@ -610,8 +651,8 @@ export function installTradingViewChart(
       height: '40px',
       flex: '0 0 40px',
       borderRadius: '50%',
-      background: BG_SUBSECTION,
-      color: '#fff',
+      background: COLOR.section,
+      color: COLOR.text,
     });
     const svg = frameDocument.createElementNS(
       'http://www.w3.org/2000/svg',
@@ -631,7 +672,7 @@ export function installTradingViewChart(
         ? 'M8.4 21C6.88333 21 5.60417 20.4792 4.5625 19.4375C3.52083 18.3958 3 17.1167 3 15.6C3 14.9667 3.10833 14.35 3.325 13.75C3.54167 13.15 3.85 12.6083 4.25 12.125L7.8 7.85L5.375 3H18.625L16.2 7.85L19.75 12.125C20.15 12.6083 20.4583 13.15 20.675 13.75C20.8917 14.35 21 14.9667 21 15.6C21 17.1167 20.475 18.3958 19.425 19.4375C18.375 20.4792 17.1 21 15.6 21H8.4ZM12 16C11.45 16 10.9792 15.8042 10.5875 15.4125C10.1958 15.0208 10 14.55 10 14C10 13.45 10.1958 12.9792 10.5875 12.5875C10.9792 12.1958 11.45 12 12 12C12.55 12 13.0208 12.1958 13.4125 12.5875C13.8042 12.9792 14 13.45 13.4125 15.4125C13.0208 15.8042 12.55 16 12 16ZM9.625 7H14.375L15.375 5H8.625L9.625 7ZM8.4 19H15.6C16.55 19 17.3542 18.6708 18.0125 18.0125C18.6708 17.3542 19 16.55 19 15.6C19 15.2 18.9292 14.8125 18.7875 14.4375C18.6458 14.0625 18.45 13.725 18.2 13.425L14.525 9H9.5L5.8 13.4C5.55 13.7 5.35417 14.0417 5.2125 14.425C5.07083 14.8083 5 15.2 5 15.6C5 16.55 5.32917 17.3542 5.9875 18.0125C6.64583 18.6708 7.45 19 8.4 19Z'
         : 'M15.3 16.7L16.7 15.3L13 11.6V7H11V12.4L15.3 16.7ZM12 22C10.6167 22 9.31667 21.7375 8.1 21.2125C6.88333 20.6875 5.825 19.975 4.925 19.075C4.025 18.175 3.3125 17.1167 2.7875 15.9C2.2625 14.6833 2 13.3833 2 12C2 10.6167 2.2625 9.31667 2.7875 8.1C3.3125 6.88333 4.025 5.825 4.925 4.925C5.825 4.025 6.88333 3.3125 8.1 2.7875C9.31667 2.2625 10.6167 2 12 2C13.3833 2 14.6833 2.2625 15.9 2.7875C17.1167 3.3125 18.175 4.025 19.075 4.925C19.975 5.825 20.6875 6.88333 21.2125 8.1C21.7375 9.31667 22 10.6167 22 12C22 13.3833 21.7375 14.6833 21.2125 15.9C20.6875 17.1167 19.975 18.175 19.075 19.075C18.175 19.975 17.1167 20.6875 15.9 21.2125C14.6833 21.7375 13.3833 22 12 22ZM12 20C14.2167 20 16.1042 19.2208 17.6625 17.6625C19.2208 16.1042 20 14.2167 20 12C20 9.78333 19.2208 7.89583 17.6625 6.3375C16.1042 4.77917 14.2167 4 12 4C9.78333 4 7.89583 4.77917 6.3375 6.3375C4.77917 7.89583 4 9.78333 4 12C4 14.2167 4.77917 16.1042 6.3375 17.6625C7.89583 19.2208 9.78333 20 12 20Z',
     );
-    path.setAttribute('fill', 'white');
+    path.setAttribute('fill', COLOR.text);
     svg.append(path);
     iconWrap.append(svg);
     return iconWrap;
@@ -653,13 +694,13 @@ export function installTradingViewChart(
     const copy = frameDocument.createElement('div');
     copy.append(
       makeText(title, {
-        color: '#fff',
+        color: COLOR.text,
         fontSize: '16px',
         fontWeight: '500',
         lineHeight: '24px',
       }),
       makeText(value, {
-        color: '#9B9B9B',
+        color: COLOR.textAlt,
         fontSize: '14px',
         fontWeight: '400',
         lineHeight: '22px',
@@ -674,14 +715,14 @@ export function installTradingViewChart(
     activitySection.className = 'px-4';
     activitySection.append(
       makeText('USD Coin activity', {
-        color: '#fff',
+        color: COLOR.text,
         fontSize: '20px',
         fontWeight: '500',
         lineHeight: '24px',
       }),
       makeText('Jan 16, 2026', {
         marginTop: '28px',
-        color: '#9B9B9B',
+        color: COLOR.textAlt,
         fontSize: '16px',
         fontWeight: '400',
         lineHeight: '24px',
@@ -708,7 +749,7 @@ export function installTradingViewChart(
     Object.assign(transactionText.style, { minWidth: '0' });
     transactionText.append(
       makeText('Received USDC', {
-        color: '#fff',
+        color: COLOR.text,
         fontSize: '16px',
         fontWeight: '500',
         lineHeight: '24px',
@@ -716,7 +757,7 @@ export function installTradingViewChart(
       }),
       makeText('From: Cc3bPpZ...rTCu6', {
         marginTop: '2px',
-        color: '#9B9B9B',
+        color: COLOR.textAlt,
         fontSize: '14px',
         fontWeight: '400',
         lineHeight: '22px',
@@ -730,7 +771,7 @@ export function installTradingViewChart(
       transactionCopy,
       makeText('+20.27 USDC', {
         flex: '0 0 auto',
-        color: '#BAF24A',
+        color: COLOR.success,
         fontSize: '16px',
         fontWeight: '500',
         lineHeight: '24px',
@@ -747,7 +788,7 @@ export function installTradingViewChart(
     Object.assign(historyLink.style, {
       display: 'block',
       marginTop: '52px',
-      color: '#9B9BFF',
+      color: COLOR.primary,
       fontSize: '16px',
       fontWeight: '500',
       lineHeight: '24px',
@@ -764,8 +805,8 @@ export function installTradingViewChart(
       padding: '16px',
       border: 'none',
       borderRadius: '12px',
-      background: BG_SECTION,
-      color: '#fff',
+      background: COLOR.section,
+      color: COLOR.text,
     });
 
     const headingRow = frameDocument.createElement('div');
@@ -774,11 +815,11 @@ export function installTradingViewChart(
       alignItems: 'center',
       gap: '4px',
     });
-    const insightsArrow = makeMaterialIcon('chevron_right', 20, '#9B9B9B');
+    const insightsArrow = makeMaterialIcon('chevron_right', 20, COLOR.textAlt);
     insightsArrow.classList.add('quick-swap-insights-arrow');
     headingRow.append(
       makeText('Market insights', {
-        color: '#fff',
+        color: COLOR.text,
         fontSize: '16px',
         fontWeight: '500',
         lineHeight: '22px',
@@ -792,7 +833,7 @@ export function installTradingViewChart(
         'Bitcoin is struggling continuing a sharp downtrend due to extreme fear of US and Iran tensions, weak...',
         {
           marginTop: '8px',
-          color: '#fff',
+          color: COLOR.text,
           fontSize: '14px',
           fontWeight: '400',
           lineHeight: '22px',
@@ -806,12 +847,12 @@ export function installTradingViewChart(
       alignItems: 'center',
       gap: '8px',
       marginTop: '8px',
-      color: '#9B9B9B',
+      color: COLOR.textAlt,
     });
     metadataRow.append(
-      makeMaterialIcon('auto_awesome', 18, '#FFFFFF'),
+      makeMaterialIcon('auto_awesome', 18, COLOR.text),
       makeText('AI generated • 1h ago', {
-        color: '#9B9B9B',
+        color: COLOR.textAlt,
         fontSize: '14px',
         fontWeight: '400',
         lineHeight: '20px',
@@ -830,10 +871,10 @@ export function installTradingViewChart(
       border: '0',
       borderRadius: '8px',
       background: 'transparent',
-      color: '#9B9B9B',
+      color: COLOR.textAlt,
       cursor: 'pointer',
     });
-    infoButton.append(makeMaterialIcon('info_outline', 16, '#9B9B9B'));
+    infoButton.append(makeMaterialIcon('info_outline', 16, COLOR.textAlt));
     metadataRow.append(infoButton);
     banner.append(metadataRow);
 
@@ -845,7 +886,7 @@ export function installTradingViewChart(
         '.relative.bg-black.rounded-\\[45px\\]',
       ) ??
       frameDocument.body;
-    phoneScreen.style.background = '#000';
+    phoneScreen.style.background = COLOR.bg;
 
     const sheetOverlay = frameDocument.createElement('div');
     Object.assign(sheetOverlay.style, {
@@ -854,7 +895,7 @@ export function installTradingViewChart(
       inset: '0',
       display: 'none',
       alignItems: 'flex-end',
-      background: '#00000099',
+      background: COLOR.overlay,
       opacity: '0',
       transition: 'opacity 180ms ease',
     });
@@ -870,8 +911,8 @@ export function installTradingViewChart(
       maxHeight: '492px',
       padding: '16px',
       borderRadius: '24px 24px 0 0',
-      background: BG_SECTION,
-      color: '#fff',
+      background: COLOR.sheet,
+      color: COLOR.text,
       transform: 'translateY(100%)',
       transition: 'transform 220ms ease',
       boxSizing: 'border-box',
@@ -885,7 +926,7 @@ export function installTradingViewChart(
       minHeight: '32px',
     });
     const sheetTitle = makeText('Insight details', {
-      color: '#fff',
+      color: COLOR.text,
       fontSize: '20px',
       fontWeight: '500',
       lineHeight: '24px',
@@ -904,16 +945,16 @@ export function installTradingViewChart(
       border: '0',
       borderRadius: '8px',
       background: 'transparent',
-      color: '#fff',
+      color: COLOR.text,
       cursor: 'pointer',
     });
-    sheetCloseButton.append(makeMaterialIcon('close', 16, '#fff'));
+    sheetCloseButton.append(makeMaterialIcon('close', 16, COLOR.text));
     sheetHeader.append(sheetTitle, sheetCloseButton);
     sheet.append(
       sheetHeader,
       makeText('This market insight was generated by AI.', {
         marginTop: '16px',
-        color: '#fff',
+        color: COLOR.text,
         fontSize: '16px',
         fontWeight: '400',
         lineHeight: '24px',
@@ -960,6 +1001,7 @@ export function installTradingViewChart(
 
     const makeSlidePage = (ariaLabel: string) => {
       const page = frameDocument.createElement('section');
+      page.dataset.slidePage = '';
       page.setAttribute('aria-label', ariaLabel);
       page.setAttribute('aria-hidden', 'true');
       Object.assign(page.style, {
@@ -969,8 +1011,8 @@ export function installTradingViewChart(
         display: 'none',
         flexDirection: 'column',
         overflow: 'hidden',
-        background: '#000',
-        color: '#fff',
+        background: COLOR.bg,
+        color: COLOR.text,
         transform: 'translateX(100%)',
         transition: 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)',
         fontFamily: 'inherit',
@@ -984,7 +1026,7 @@ export function installTradingViewChart(
         display: 'flex',
         flexDirection: 'column',
         flexShrink: '0',
-        background: '#000',
+        background: COLOR.bg,
       });
       const statusBar = Array.from(phoneScreen.children).find((child) =>
         (child.textContent ?? '').includes('9:41'),
@@ -995,9 +1037,9 @@ export function installTradingViewChart(
       backButton.type = 'button';
       backButton.setAttribute('aria-label', 'Back to token details');
       if (headerClone) {
-        headerClone.style.background = '#000';
+        headerClone.style.background = COLOR.bg;
         const titleNode = makeText(title, {
-          color: '#fff',
+          color: COLOR.text,
           fontSize: '18px',
           fontWeight: '500',
           lineHeight: '24px',
@@ -1031,14 +1073,14 @@ export function installTradingViewChart(
           padding: '4px',
           border: '0',
           background: 'transparent',
-          color: '#fff',
+          color: COLOR.text,
           cursor: 'pointer',
         });
-        backButton.append(makeMaterialIcon('chevron_left', 20, '#fff'));
+        backButton.append(makeMaterialIcon('chevron_left', 20, COLOR.text));
         header.append(
           backButton,
           makeText(title, {
-            color: '#fff',
+            color: COLOR.text,
             fontSize: '18px',
             fontWeight: '500',
             lineHeight: '24px',
@@ -1054,9 +1096,10 @@ export function installTradingViewChart(
         flexDirection: 'column',
         gap: '8px',
         flexShrink: '0',
-        padding: '12px 16px 16px',
+        // Clears the home indicator.
+        padding: '12px 16px 32px',
         boxSizing: 'border-box',
-        background: '#000',
+        background: COLOR.bg,
       });
       const homeSwap = Array.from(
         frameDocument.querySelectorAll<HTMLButtonElement>('button'),
@@ -1108,10 +1151,10 @@ export function installTradingViewChart(
           button.type = 'button';
           Object.assign(button.style, {
             height: '48px',
-            border: filled ? '0' : '1px solid #BAF24A',
+            border: filled ? '0' : `1px solid ${COLOR.success}`,
             borderRadius: '999px',
-            background: filled ? '#BAF24A' : 'transparent',
-            color: filled ? '#131416' : '#BAF24A',
+            background: filled ? COLOR.success : 'transparent',
+            color: filled ? COLOR.inverse : COLOR.success,
             fontSize: '16px',
             fontWeight: '500',
             lineHeight: '20px',
@@ -1126,7 +1169,7 @@ export function installTradingViewChart(
       if (disclaimer) {
         footer.append(
           makeText(disclaimer, {
-            color: '#9B9B9B',
+            color: COLOR.textAlt,
             fontSize: '10px',
             fontWeight: '400',
             lineHeight: '14px',
@@ -1153,7 +1196,7 @@ export function installTradingViewChart(
         borderRadius: '50%',
         overflow: 'hidden',
         boxSizing: 'border-box',
-        border: '1.5px solid #000',
+        border: `1.5px solid ${COLOR.bg}`,
         background:
           brand === 'coindesk'
             ? '#F5C518'
@@ -1201,7 +1244,7 @@ export function installTradingViewChart(
       row.append(stack);
       row.append(
         makeText(label, {
-          color: '#9B9B9B',
+          color: COLOR.textAlt,
           fontSize: '10px',
           fontWeight: '400',
           lineHeight: '14px',
@@ -1244,7 +1287,7 @@ export function installTradingViewChart(
       margin: '0 -16px 20px',
       maxWidth: 'none',
       objectFit: 'cover',
-      background: '#000',
+      background: COLOR.bg,
       display: 'block',
       border: '0',
       transform: 'translateZ(0)',
@@ -1258,14 +1301,14 @@ export function installTradingViewChart(
       });
       section.append(
         makeText(title, {
-          color: '#fff',
+          color: COLOR.text,
           fontSize: '14px',
           fontWeight: '600',
           lineHeight: '20px',
         }),
         makeText(body, {
           marginTop: '6px',
-          color: '#9B9B9B',
+          color: COLOR.textAlt,
           fontSize: '16px',
           fontWeight: '400',
           lineHeight: '24px',
@@ -1282,7 +1325,7 @@ export function installTradingViewChart(
 
     insightsContent.append(
       makeText('BTC at a 15-month low due to “extreme fear”', {
-        color: '#fff',
+        color: COLOR.text,
         fontSize: '20px',
         fontWeight: '600',
         lineHeight: '24px',
@@ -1292,7 +1335,7 @@ export function installTradingViewChart(
         {
           marginTop: '8px',
           marginBottom: '18px',
-          color: '#9B9B9B',
+          color: COLOR.textAlt,
           fontSize: '16px',
           fontWeight: '400',
           lineHeight: '24px',
@@ -1322,12 +1365,12 @@ export function installTradingViewChart(
     Object.assign(socialDivider.style, {
       height: '1px',
       margin: '32px -16px',
-      background: 'rgba(180, 180, 181, 0.16)',
+      background: COLOR.border,
     });
     insightsContent.append(socialDivider);
     insightsContent.append(
       makeText('What’s being said', {
-        color: '#fff',
+        color: COLOR.text,
         fontSize: '16px',
         fontWeight: '600',
         lineHeight: '20px',
@@ -1340,18 +1383,18 @@ export function installTradingViewChart(
         marginTop: '12px',
         padding: '12px',
         borderRadius: '12px',
-        background: BG_SUBSECTION,
+        background: COLOR.section,
       });
       card.append(
         makeText(body, {
-          color: '#fff',
+          color: COLOR.text,
           fontSize: '16px',
           fontWeight: '400',
           lineHeight: '24px',
         }),
         makeText(author, {
           marginTop: '8px',
-          color: '#9B9B9B',
+          color: COLOR.textAlt,
           fontSize: '10px',
           lineHeight: '14px',
         }),
@@ -1383,7 +1426,7 @@ export function installTradingViewChart(
       display: 'flex',
       gap: '16px',
     });
-    [makeFontIcon('thumb_up', 20, '#9B9B9B'), makeFontIcon('thumb_down', 20, '#9B9B9B')].forEach(
+    [makeFontIcon('thumb_up', 20, COLOR.textAlt), makeFontIcon('thumb_down', 20, COLOR.textAlt)].forEach(
       (icon, index) => {
         const button = frameDocument.createElement('button');
         button.type = 'button';
@@ -1410,7 +1453,7 @@ export function installTradingViewChart(
     insightsFeedback.append(
       feedbackButtons,
       makeText('Was this helpful?', {
-        color: '#9B9B9B',
+        color: COLOR.textAlt,
         fontSize: '10px',
         lineHeight: '14px',
       }),
@@ -1441,7 +1484,7 @@ export function installTradingViewChart(
       Object.assign(divider.style, {
         height: '1px',
         margin: '24px -16px',
-        background: 'rgba(180, 180, 181, 0.16)',
+        background: COLOR.border,
       });
       return divider;
     };
@@ -1454,9 +1497,9 @@ export function installTradingViewChart(
         marginTop: '16px',
       });
       row.append(
-        makeFontIcon('check_circle', 20, '#BAF24A'),
+        makeFontIcon('check_circle', 20, COLOR.success),
         makeText(label, {
-          color: '#fff',
+          color: COLOR.text,
           fontSize: '16px',
           fontWeight: '400',
           lineHeight: '22px',
@@ -1468,14 +1511,14 @@ export function installTradingViewChart(
       const cell = frameDocument.createElement('div');
       cell.append(
         makeText(label, {
-          color: '#9B9B9B',
+          color: COLOR.textAlt,
           fontSize: '14px',
           fontWeight: '400',
           lineHeight: '20px',
         }),
         makeText(value, {
           marginTop: '4px',
-          color: '#fff',
+          color: COLOR.text,
           fontSize: '16px',
           fontWeight: '500',
           lineHeight: '22px',
@@ -1500,8 +1543,8 @@ export function installTradingViewChart(
         minHeight: '40px',
         padding: '8px 14px',
         borderRadius: '999px',
-        background: BG_SUBSECTION,
-        color: '#fff',
+        background: COLOR.section,
+        color: COLOR.text,
         fontSize: '14px',
         fontWeight: '500',
         lineHeight: '20px',
@@ -1514,7 +1557,7 @@ export function installTradingViewChart(
 
     securityContent.append(
       makeText('Verified', {
-        color: '#BAF24A',
+        color: COLOR.success,
         fontSize: '20px',
         fontWeight: '500',
         lineHeight: '24px',
@@ -1523,7 +1566,7 @@ export function installTradingViewChart(
         'No risk signals detected. Always research any asset before trading.',
         {
           marginTop: '8px',
-          color: '#9B9B9B',
+          color: COLOR.textAlt,
           fontSize: '16px',
           fontWeight: '400',
           lineHeight: '24px',
@@ -1538,21 +1581,21 @@ export function installTradingViewChart(
 
     securityContent.append(
       makeText('Token distribution', {
-        color: '#fff',
+        color: COLOR.text,
         fontSize: '20px',
         fontWeight: '500',
         lineHeight: '24px',
       }),
       makeText('Total supply', {
         marginTop: '12px',
-        color: '#9B9B9B',
+        color: COLOR.textAlt,
         fontSize: '14px',
         fontWeight: '400',
         lineHeight: '20px',
       }),
       makeText('120.70M ETH', {
         marginTop: '4px',
-        color: '#fff',
+        color: COLOR.text,
         fontSize: '20px',
         fontWeight: '500',
         lineHeight: '24px',
@@ -1565,7 +1608,7 @@ export function installTradingViewChart(
       height: '6px',
       marginTop: '16px',
       borderRadius: '999px',
-      background: BG_SUBSECTION,
+      background: COLOR.onSheet,
       overflow: 'hidden',
     });
     const distributionFill = frameDocument.createElement('div');
@@ -1573,7 +1616,7 @@ export function installTradingViewChart(
       width: '38.2%',
       height: '100%',
       borderRadius: '999px',
-      background: PRIMARY_BLUE,
+      background: COLOR.primary,
     });
     distributionTrack.append(distributionFill);
     securityContent.append(distributionTrack);
@@ -1608,7 +1651,7 @@ export function installTradingViewChart(
       left.append(
         dot,
         makeText(label, {
-          color: '#fff',
+          color: COLOR.text,
           fontSize: '14px',
           fontWeight: '400',
           lineHeight: '22px',
@@ -1617,7 +1660,7 @@ export function installTradingViewChart(
       row.append(
         left,
         makeText(value, {
-          color: '#fff',
+          color: COLOR.text,
           fontSize: '14px',
           fontWeight: '400',
           lineHeight: '22px',
@@ -1626,14 +1669,14 @@ export function installTradingViewChart(
       return row;
     };
     securityContent.append(
-      makeLegendRow(PRIMARY_BLUE, 'Top 10 holders', '38.2%'),
-      makeLegendRow('#6B6B6B', 'Other', '61.8%'),
+      makeLegendRow(COLOR.primary, 'Top 10 holders', '38.2%'),
+      makeLegendRow(COLOR.textMuted, 'Other', '61.8%'),
     );
 
     securityContent.append(
       makeText('Buy/Sell Tax', {
         marginTop: '28px',
-        color: '#fff',
+        color: COLOR.text,
         fontSize: '20px',
         fontWeight: '500',
         lineHeight: '24px',
@@ -1649,7 +1692,7 @@ export function installTradingViewChart(
     ['0.0%', '0.0%', '0.0%'].forEach((value) => {
       taxRow.append(
         makeText(value, {
-          color: '#fff',
+          color: COLOR.text,
           fontSize: '24px',
           fontWeight: '500',
           lineHeight: '28px',
@@ -1666,7 +1709,7 @@ export function installTradingViewChart(
     ['Buy tax', 'Sell tax', 'Transfer'].forEach((label) => {
       taxLabels.append(
         makeText(label, {
-          color: '#9B9B9B',
+          color: COLOR.textAlt,
           fontSize: '14px',
           fontWeight: '400',
           lineHeight: '20px',
@@ -1682,12 +1725,12 @@ export function installTradingViewChart(
       marginTop: '16px',
       padding: '6px 10px',
       borderRadius: '999px',
-      background: 'rgba(186, 242, 74, 0.12)',
+      background: COLOR.successMuted,
     });
     feesPill.append(
-      makeFontIcon('verified_user', 16, '#BAF24A'),
+      makeFontIcon('verified_user', 16, COLOR.success),
       makeText('No hidden fees detected', {
-        color: '#BAF24A',
+        color: COLOR.success,
         fontSize: '14px',
         fontWeight: '500',
         lineHeight: '18px',
@@ -1697,7 +1740,7 @@ export function installTradingViewChart(
 
     securityContent.append(
       makeText('Token Info', {
-        color: '#fff',
+        color: COLOR.text,
         fontSize: '20px',
         fontWeight: '500',
         lineHeight: '24px',
@@ -1721,7 +1764,7 @@ export function installTradingViewChart(
 
     securityContent.append(
       makeText('Official links', {
-        color: '#fff',
+        color: COLOR.text,
         fontSize: '20px',
         fontWeight: '500',
         lineHeight: '24px',
@@ -1738,22 +1781,22 @@ export function installTradingViewChart(
       makeLinkChip(
         'Website',
         'https://ethereum.org',
-        makeFontIcon('language', 16, '#fff'),
+        makeFontIcon('language', 16, COLOR.text),
       ),
       makeLinkChip(
         'X @ethereum',
         'https://x.com/ethereum',
-        makeFontIcon('alternate_email', 16, '#fff'),
+        makeFontIcon('alternate_email', 16, COLOR.text),
       ),
       makeLinkChip(
         'Telegram',
         'https://t.me/ethereum',
-        makeFontIcon('send', 16, '#fff'),
+        makeFontIcon('send', 16, COLOR.text),
       ),
       makeLinkChip(
         'Etherscan',
         'https://etherscan.io',
-        makeFontIcon('travel_explore', 16, '#fff'),
+        makeFontIcon('travel_explore', 16, COLOR.text),
       ),
     );
     securityContent.append(linksWrap);
@@ -1763,7 +1806,7 @@ export function installTradingViewChart(
         {
           marginTop: '32px',
           marginBottom: '8px',
-          color: '#9B9B9B',
+          color: COLOR.textAlt,
           fontSize: '14px',
           fontWeight: '400',
           lineHeight: '20px',
@@ -1786,7 +1829,7 @@ export function installTradingViewChart(
         const otherOpen =
           (page !== insightsPage && insightsPage.style.display === 'flex') ||
           (page !== securityPage && securityPage.style.display === 'flex');
-        if (!otherOpen) phoneScreen.style.overflow = '';
+        if (!otherOpen) phoneScreen.style.overflow = 'clip';
         afterHide?.();
       }, 280);
     };
@@ -1807,7 +1850,7 @@ export function installTradingViewChart(
       }
       page.style.display = 'flex';
       page.setAttribute('aria-hidden', 'false');
-      phoneScreen.style.overflow = 'hidden';
+      phoneScreen.style.overflow = 'clip';
       page.style.transform = 'translateX(100%)';
       let opened = false;
       const finishOpen = () => {
@@ -1894,7 +1937,7 @@ export function installTradingViewChart(
   };
   const fullWidthDividers = Array.from(
     frameDocument.querySelectorAll<HTMLElement>('div[style]'),
-  ).filter((element) => element.style.borderTop.includes('180'));
+  ).filter((element) => element.style.borderTop.includes('--qs-border'));
   const originalDividerStyles = fullWidthDividers.map((element) => ({
     element,
     width: element.style.width,
@@ -1917,7 +1960,7 @@ export function installTradingViewChart(
   );
   const originalSecurityArrowStroke =
     securityArrowPath?.getAttribute('stroke') ?? null;
-  securityArrowPath?.setAttribute('stroke', '#9B9B9B');
+  securityArrowPath?.setAttribute('stroke', COLOR.textAlt);
   const aboutHeading = Array.from(
     frameDocument.querySelectorAll<HTMLElement>('h3'),
   ).find((heading) => heading.textContent?.trim() === 'About');
@@ -1928,9 +1971,10 @@ export function installTradingViewChart(
   const statsHeading = Array.from(
     frameDocument.querySelectorAll<HTMLElement>('h3'),
   ).find((heading) => heading.textContent?.trim() === 'Stats');
-  clearSectionTopMargin(
-    statsHeading?.closest('div.px-4.mt-5') as HTMLElement | null,
-  );
+  const statsSection = statsHeading?.closest(
+    'div.px-4.mt-5',
+  ) as HTMLElement | null;
+  clearSectionTopMargin(statsSection);
   const headingMdLabels = new Set(['Security and trust', 'Stats', 'About']);
   frameDocument.querySelectorAll<HTMLElement>('h3').forEach((heading) => {
     if (headingMdLabels.has(heading.textContent?.trim() ?? '')) {
@@ -1972,6 +2016,7 @@ export function installTradingViewChart(
 
   if (actionMenu?.parentNode && dividerAfterActions) {
     const marketInsightsBanner = makeMarketInsightsBanner();
+    marketInsightsBanner.setAttribute(LAYOUT_BLOCK_ATTRIBUTE, 'insights');
     const insightsArrow = marketInsightsBanner.querySelector(
       '.quick-swap-insights-arrow',
     );
@@ -1986,8 +2031,8 @@ export function installTradingViewChart(
         const el = node as SVGElement;
         const stroke = el.getAttribute('stroke');
         const fill = el.getAttribute('fill');
-        if (stroke && stroke !== 'none') el.setAttribute('stroke', '#9B9B9B');
-        if (fill && fill !== 'none') el.setAttribute('fill', '#9B9B9B');
+        if (stroke && stroke !== 'none') el.setAttribute('stroke', COLOR.textAlt);
+        if (fill && fill !== 'none') el.setAttribute('fill', COLOR.textAlt);
       });
       insightsArrow.replaceWith(clonedArrow);
     }
@@ -2001,9 +2046,10 @@ export function installTradingViewChart(
   if (securitySection?.parentNode) {
     const perpsSection = frameDocument.createElement('div');
     perpsSection.className = 'px-4';
+    perpsSection.setAttribute(LAYOUT_BLOCK_ATTRIBUTE, 'perps');
     perpsSection.append(
       makeText('Perps position', {
-        color: '#fff',
+        color: COLOR.text,
         fontSize: '20px',
         fontWeight: '500',
         lineHeight: '24px',
@@ -2020,9 +2066,10 @@ export function installTradingViewChart(
 
     const earningsSection = frameDocument.createElement('div');
     earningsSection.className = 'px-4';
+    earningsSection.setAttribute(LAYOUT_BLOCK_ATTRIBUTE, 'earnings');
     earningsSection.append(
       makeText('Earnings', {
-        color: '#fff',
+        color: COLOR.text,
         fontSize: '20px',
         fontWeight: '500',
         lineHeight: '24px',
@@ -2057,8 +2104,8 @@ export function installTradingViewChart(
         height: '48px',
         border: '0',
         borderRadius: '12px',
-        background: BG_SECTION,
-        color: '#fff',
+        background: COLOR.section,
+        color: COLOR.text,
         fontFamily: 'Geist, sans-serif',
         fontSize: '16px',
         fontWeight: '600',
@@ -2079,6 +2126,7 @@ export function installTradingViewChart(
     if (aboutSection?.parentNode) {
       const activityDivider = makeDivider();
       const activitySection = makeActivitySection();
+      activitySection.setAttribute(LAYOUT_BLOCK_ATTRIBUTE, 'activity');
       aboutSection.parentNode.insertBefore(activityDivider, aboutSection.nextSibling);
       aboutSection.parentNode.insertBefore(
         activitySection,
@@ -2088,12 +2136,27 @@ export function installTradingViewChart(
     }
   }
 
+  const markBlock = (
+    block: BlockId,
+    ...elements: (HTMLElement | null | undefined)[]
+  ) => {
+    elements.forEach((element) =>
+      element?.setAttribute(LAYOUT_BLOCK_ATTRIBUTE, block),
+    );
+  };
+  markBlock('chart', chartRegion, timeSelector);
+  markBlock('actions', actionMenu);
+  markBlock('position', yourPositionSection);
+  markBlock('security', securitySection);
+  markBlock('stats', statsSection);
+  markBlock('about', aboutSection);
+
   chartRegion.dataset.tradingViewChart = 'ready';
   chartRegion.replaceChildren();
   chartRegion.style.height = '240px';
   chartRegion.style.paddingLeft = '0';
   chartRegion.style.paddingRight = '0';
-  chartRegion.style.background = '#000';
+  chartRegion.style.background = COLOR.bg;
   // LWC right scale insets labels from the canvas edge
   // (paddingOuter + LabelOffset, ~13px at 11px font, plus a 1px axis cell).
   const SCREEN_EDGE_INSET = 16;
@@ -2105,7 +2168,7 @@ export function installTradingViewChart(
     minHeight: '240px',
     position: 'relative',
     boxSizing: 'border-box',
-    background: '#000',
+    background: COLOR.bg,
     paddingRight: `${Math.max(0, SCREEN_EDGE_INSET - LWC_PRICE_LABEL_INSET)}px`,
     overflow: 'hidden',
     touchAction: 'pan-y',
@@ -2115,7 +2178,7 @@ export function installTradingViewChart(
   Object.assign(chartInner.style, {
     width: '100%',
     height: '240px',
-    background: '#000',
+    background: COLOR.bg,
     overflow: 'hidden',
     touchAction: 'pan-y',
   });
@@ -2131,13 +2194,14 @@ export function installTradingViewChart(
   chartRegion.append(chartHost);
 
   let activeTimeframe: Timeframe = '1H';
+  let timeRangeColor: TimeRangeColor = 'green';
   let { lineData, candleData } = buildChartData(activeTimeframe);
   const chart = createChart(chartInner, {
     width: chartInner.clientWidth,
     height: 240,
     layout: {
-      background: { type: ColorType.Solid, color: '#000' },
-      textColor: '#9b9b9b',
+      background: { type: ColorType.Solid, color: resolveColor(COLOR.bg) },
+      textColor: resolveColor(COLOR.textAlt),
       fontFamily: 'Geist, Inter, sans-serif',
       fontSize: 12,
     },
@@ -2148,11 +2212,11 @@ export function installTradingViewChart(
     crosshair: {
       mode: CrosshairMode.Normal,
       vertLine: {
-        color: 'rgba(255,255,255,0.24)',
+        color: resolveColor(COLOR.textMuted),
         labelVisible: false,
       },
       horzLine: {
-        color: 'rgba(255,255,255,0.24)',
+        color: resolveColor(COLOR.textMuted),
         labelVisible: false,
       },
     },
@@ -2198,8 +2262,130 @@ export function installTradingViewChart(
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     })}`;
+  const formatCompactUsd = (value: number) => {
+    const units = [
+      [1e12, 'T'],
+      [1e9, 'B'],
+      [1e6, 'M'],
+    ] as const;
+    const [size, suffix] = units.find(([unit]) => value >= unit) ?? [1, ''];
+    return `$${(value / size).toFixed(1)}${suffix}`;
+  };
+  const headerValue = frameDocument.createElement('span');
+  const switchButton = frameDocument.createElement('button');
+  switchButton.type = 'button';
+  Object.assign(switchButton.style, {
+    display: 'none',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flex: '0 0 32px',
+    width: '32px',
+    height: '32px',
+    borderRadius: '999px',
+    background: COLOR.section,
+    transition: 'transform 200ms ease',
+  });
+  switchButton.append(makeMaterialIcon('swap_vert', 20, COLOR.text));
+  headerPrice?.replaceChildren(headerValue, switchButton);
+
+  const priceChange = headerPrice?.nextElementSibling as HTMLElement | null;
+  const originalPriceChangeDisplay = priceChange?.style.display ?? '';
+  const marketCapCaption = frameDocument.createElement('div');
+  marketCapCaption.className = priceChange?.className ?? '';
+  marketCapCaption.style.cssText = priceChange?.style.cssText ?? '';
+  marketCapCaption.style.display = 'none';
+  const marketCapChange = frameDocument.createElement('span');
+  marketCapChange.textContent = '+1.31%';
+  Object.assign(marketCapChange.style, { color: COLOR.success, fontWeight: '500' });
+  const marketCapLabel = frameDocument.createElement('span');
+  marketCapLabel.textContent = ' Market cap';
+  marketCapLabel.style.color = COLOR.textAlt;
+  marketCapCaption.append(marketCapChange, marketCapLabel);
+  priceChange?.after(marketCapCaption);
+
+  // Lives in the price block, so it hides with it behind the candle details.
+  const sideReadout = frameDocument.createElement('button');
+  sideReadout.type = 'button';
+  Object.assign(sideReadout.style, {
+    position: 'absolute',
+    right: '16px',
+    bottom: '0',
+    display: 'none',
+    textAlign: 'right',
+    fontFamily: 'Geist, sans-serif',
+  });
+  const sideValue = makeText('', {
+    color: COLOR.text,
+    fontSize: '16px',
+    fontWeight: '500',
+    lineHeight: '24px',
+  });
+  const sideLabel = makeText('', {
+    color: COLOR.textAlt,
+    fontSize: '14px',
+    fontWeight: '400',
+    lineHeight: '20px',
+  });
+  sideReadout.append(sideValue, sideLabel);
+  priceBlock?.append(sideReadout);
+
+  let priceReadout: PriceReadout = 'price';
+  let headerShowsMarketCap = false;
+  let sideShowsVolume = false;
+  let shownPrice = LIVE_PRICE;
+  const renderPriceReadout = () => {
+    // Supply is constant, so market cap follows the price while scrubbing.
+    const marketCap = formatCompactUsd(MARKET_CAP * (shownPrice / LIVE_PRICE));
+    const isSwitch = priceReadout === 'switch';
+    const showsCap = isSwitch && headerShowsMarketCap;
+    headerValue.textContent = showsCap
+      ? marketCap
+      : formatHeaderPrice(shownPrice);
+    if (headerPrice) {
+      headerPrice.style.display = isSwitch ? 'flex' : '';
+      headerPrice.style.alignItems = 'center';
+      headerPrice.style.gap = '8px';
+    }
+    switchButton.style.display = isSwitch ? 'flex' : 'none';
+    switchButton.style.transform = showsCap ? 'rotate(180deg)' : 'none';
+    switchButton.setAttribute(
+      'aria-label',
+      showsCap ? 'Show price' : 'Show market cap',
+    );
+    marketCapCaption.style.display = showsCap ? '' : 'none';
+    if (priceChange) {
+      priceChange.style.display = showsCap ? 'none' : originalPriceChangeDisplay;
+    }
+    sideReadout.style.display = priceReadout === 'side' ? 'block' : 'none';
+    sideValue.textContent = sideShowsVolume
+      ? formatCompactUsd(VOLUME_24H)
+      : marketCap;
+    sideLabel.textContent = sideShowsVolume ? '24h volume' : 'Market cap';
+  };
+  switchButton.addEventListener('click', () => {
+    headerShowsMarketCap = !headerShowsMarketCap;
+    renderPriceReadout();
+  });
+  sideReadout.addEventListener('click', () => {
+    sideShowsVolume = !sideShowsVolume;
+    renderPriceReadout();
+  });
+  const handlePriceReadoutMessage = (event: MessageEvent) => {
+    if (event.data?.type !== 'quick-swap-price-readout') return;
+    const mode = event.data.mode as PriceReadout;
+    if (mode === priceReadout) return;
+    priceReadout = mode;
+    headerShowsMarketCap = false;
+    sideShowsVolume = false;
+    renderPriceReadout();
+  };
+  frameDocument.defaultView?.addEventListener(
+    'message',
+    handlePriceReadoutMessage,
+  );
   const setHeaderPrice = (price: number) => {
-    if (headerPrice) headerPrice.textContent = formatHeaderPrice(price);
+    shownPrice = price;
+    renderPriceReadout();
   };
   const formatUsd = (price: number) =>
     `$${price.toLocaleString('en-US', {
@@ -2235,9 +2421,9 @@ export function installTradingViewChart(
     chartHost.append(tag);
     return tag;
   };
-  const lastPriceTag = makeChartTag('#BAF24A', BG_DEFAULT);
-  const crosshairPriceTag = makeChartTag(BG_SUBSECTION, '#FFFFFF');
-  const crosshairTimeTag = makeChartTag(BG_SUBSECTION, '#FFFFFF');
+  const lastPriceTag = makeChartTag(COLOR.success, COLOR.inverse);
+  const crosshairPriceTag = makeChartTag(COLOR.onSheet, COLOR.text);
+  const crosshairTimeTag = makeChartTag(COLOR.onSheet, COLOR.text);
   const ohlcOverlay = frameDocument.createElement('div');
   ohlcOverlay.className = 'quick-swap-ohlc';
   const ohlcLeftCol = frameDocument.createElement('div');
@@ -2325,7 +2511,7 @@ export function installTradingViewChart(
     ohlcValues.Volume.textContent = formatVolume(candle.volume);
     ohlcValues.Change.textContent = formatChange(candle.open, candle.close);
     ohlcValues.Change.style.color =
-      candle.close >= candle.open ? '#BAF24A' : '#F0747A';
+      candle.close >= candle.open ? COLOR.success : COLOR.error;
   };
 
   const placePriceTag = (tag: HTMLElement, y: number) => {
@@ -2396,14 +2582,16 @@ export function installTradingViewChart(
   };
 
   const pointerCursorStyle = frameDocument.createElement('style');
-  const tapCursor = `url("data:image/svg+xml;utf8,${encodeURIComponent(
-    "<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><circle cx='16' cy='16' r='11' fill='rgba(255,255,255,0.25)'/></svg>",
-  )}") 16 16, pointer`;
+  const tapCursor = (fill: string) =>
+    `url("data:image/svg+xml;utf8,${encodeURIComponent(
+      `<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><circle cx='16' cy='16' r='11' fill='${fill}'/></svg>`,
+    )}") 16 16, pointer`;
   pointerCursorStyle.textContent = `
-    html,
-    body,
-    body * {
-      cursor: ${tapCursor} !important;
+    html, body, body * {
+      cursor: ${tapCursor('rgba(255,255,255,0.25)')} !important;
+    }
+    html[data-theme='light'], [data-theme='light'] body, [data-theme='light'] body * {
+      cursor: ${tapCursor('rgba(18,19,20,0.18)')} !important;
     }
   `;
   frameDocument.head.append(pointerCursorStyle);
@@ -2419,13 +2607,13 @@ export function installTradingViewChart(
     actionButtons.forEach((button, index) => {
       const action = actions[index];
       if (!action) return;
-      const icon = makeMaterialIcon(action.icon, 24, '#FFFFFF');
-      icon.style.color = '#FFFFFF';
-      icon.setAttribute('fill', '#FFFFFF');
+      const icon = makeMaterialIcon(action.icon, 24, COLOR.text);
+      icon.style.color = COLOR.text;
+      icon.setAttribute('fill', COLOR.text);
       const label = frameDocument.createElement('span');
       label.textContent = action.label;
       Object.assign(label.style, {
-        color: '#9B9B9B',
+        color: COLOR.textAlt,
         fontFamily: 'Geist, sans-serif',
         fontSize: '14px',
         fontWeight: '400',
@@ -2461,7 +2649,7 @@ export function installTradingViewChart(
       position: absolute;
       inset: -2px;
       border-radius: 999px;
-      border: 1.5px solid rgba(186, 242, 74, 0.8);
+      border: 1.5px solid var(--qs-success);
       animation: quick-swap-live-pulse 2s ease-out infinite;
       pointer-events: none;
     }
@@ -2510,13 +2698,13 @@ export function installTradingViewChart(
       white-space: nowrap;
     }
     .quick-swap-ohlc-item span:first-child {
-      color: #9B9B9B;
+      color: var(--qs-text-alt);
       font-size: 13px;
       font-weight: 400;
       line-height: 16px;
     }
     .quick-swap-ohlc-item span:last-child {
-      color: #fff;
+      color: var(--qs-text);
       font-size: 13px;
       font-weight: 500;
       line-height: 16px;
@@ -2533,8 +2721,8 @@ export function installTradingViewChart(
     width: '10px',
     height: '10px',
     borderRadius: '999px',
-    background: '#BAF24A',
-    border: '2px solid #000',
+    background: COLOR.success,
+    border: `2px solid ${COLOR.bg}`,
     transform: 'translate(-50%, -50%)',
     pointerEvents: 'none',
     display: 'none',
@@ -2575,7 +2763,7 @@ export function installTradingViewChart(
       display: 'inline-block',
       width: '20px',
       height: '20px',
-      color: '#BAF24A',
+      color: COLOR.success,
       fontSize: '20px',
       lineHeight: '20px',
     });
@@ -2598,14 +2786,14 @@ export function installTradingViewChart(
 
     if (mode === 'line') {
       const series = chart.addSeries(LineSeries, {
-        color: '#BAF24A',
+        color: resolveColor(COLOR.success),
         lineWidth: 2,
         crosshairMarkerVisible: true,
         crosshairMarkerRadius: 4,
-        crosshairMarkerBorderColor: '#000',
-        crosshairMarkerBackgroundColor: '#BAF24A',
+        crosshairMarkerBorderColor: resolveColor(COLOR.bg),
+        crosshairMarkerBackgroundColor: resolveColor(COLOR.success),
         priceLineVisible: true,
-        priceLineColor: 'rgba(186,242,74,0.45)',
+        priceLineColor: resolveColor(COLOR.success),
         priceLineStyle: 2,
         lastValueVisible: false,
       });
@@ -2613,12 +2801,12 @@ export function installTradingViewChart(
       activeSeries = series;
     } else {
       const series = chart.addSeries(CandlestickSeries, {
-        upColor: '#BAF24A',
-        downColor: '#F0747A',
-        borderUpColor: '#BAF24A',
-        borderDownColor: '#F0747A',
-        wickUpColor: '#BAF24A',
-        wickDownColor: '#F0747A',
+        upColor: resolveColor(COLOR.success),
+        downColor: resolveColor(COLOR.error),
+        borderUpColor: resolveColor(COLOR.success),
+        borderDownColor: resolveColor(COLOR.error),
+        wickUpColor: resolveColor(COLOR.success),
+        wickDownColor: resolveColor(COLOR.error),
         priceLineVisible: true,
         lastValueVisible: false,
       });
@@ -2639,14 +2827,67 @@ export function installTradingViewChart(
     });
   };
 
+  /** Icon images have their green baked in, so recolor the image itself. */
+  const paintIcons = () => {
+    const success = resolveColor(COLOR.success).slice(1);
+    const idle = resolveColor(COLOR.textAlt).slice(1);
+    frameDocument
+      .querySelectorAll<HTMLImageElement>('img[src^="data:image/svg"]')
+      .forEach((image) => {
+        const inModeButton = chartModeButton?.contains(image);
+        const next = inModeButton && timeRangeColor === 'muted' ? idle : success;
+        const from = inModeButton
+          ? /%23(BAF24A|457A39|9B9B9B|686E7D)/gi
+          : /%23(BAF24A|457A39)/gi;
+        const src = image.src.replace(from, `%23${next}`);
+        if (src !== image.src) image.src = src;
+      });
+    const lineIcon =
+      chartModeButton?.querySelector<HTMLElement>('.material-icons');
+    if (lineIcon) {
+      lineIcon.style.color =
+        timeRangeColor === 'muted' ? COLOR.textAlt : COLOR.success;
+    }
+  };
+  const handleThemeMessage = (event: MessageEvent) => {
+    if (event.data?.type !== 'quick-swap-theme') return;
+    chart.applyOptions({
+      layout: {
+        background: { type: ColorType.Solid, color: resolveColor(COLOR.bg) },
+        textColor: resolveColor(COLOR.textAlt),
+      },
+      crosshair: {
+        vertLine: { color: resolveColor(COLOR.textMuted) },
+        horzLine: { color: resolveColor(COLOR.textMuted) },
+      },
+    });
+    showSeries(activeMode);
+    applyTimeframeStyles(activeTimeframe);
+  };
+  frameDocument.defaultView?.addEventListener('message', handleThemeMessage);
+
   const applyTimeframeStyles = (timeframe: Timeframe) => {
+    const isMuted = timeRangeColor === 'muted';
+    const idleColor = isMuted ? COLOR.textAlt : COLOR.success;
     timeframeButtons.forEach((button) => {
       const isActive = button.textContent?.trim() === timeframe;
-      button.style.background = isActive ? 'rgb(186, 242, 74)' : 'transparent';
-      button.style.color = isActive ? 'rgb(19, 20, 22)' : 'rgb(186, 242, 74)';
+      const activeBackground = isMuted ? COLOR.section : COLOR.success;
+      const activeColor = isMuted ? COLOR.text : COLOR.inverse;
+      button.style.background = isActive ? activeBackground : 'transparent';
+      button.style.color = isActive ? activeColor : idleColor;
       button.setAttribute('aria-pressed', String(isActive));
     });
+    paintIcons();
   };
+  const handleTimeRangeColorMessage = (event: MessageEvent) => {
+    if (event.data?.type !== 'quick-swap-time-range-color') return;
+    timeRangeColor = event.data.color as TimeRangeColor;
+    applyTimeframeStyles(activeTimeframe);
+  };
+  frameDocument.defaultView?.addEventListener(
+    'message',
+    handleTimeRangeColorMessage,
+  );
 
   const applyTimeframe = (timeframe: Timeframe) => {
     activeTimeframe = timeframe;
@@ -2676,8 +2917,10 @@ export function installTradingViewChart(
     button.addEventListener('click', handleTimeframeClick, true);
   });
 
-  const toggleChartMode = () =>
+  const toggleChartMode = () => {
     showSeries(activeMode === 'line' ? 'candles' : 'line');
+    paintIcons();
+  };
   chartModeButton?.addEventListener('click', toggleChartMode);
   applyTimeframe('1H');
   chart.timeScale().subscribeVisibleLogicalRangeChange(updateLiveDot);
@@ -2690,7 +2933,50 @@ export function installTradingViewChart(
   });
   resizeObserver.observe(chartInner);
 
+  const handleChartHeightMessage = (event: MessageEvent) => {
+    if (event.data?.type !== 'quick-swap-chart-height') return;
+    const height = CHART_HEIGHTS[event.data.height as ChartHeight];
+    if (!height) return;
+    chartRegion.style.height = `${height}px`;
+    chartHost.style.height = `${height}px`;
+    chartHost.style.minHeight = `${height}px`;
+    chartInner.style.height = `${height}px`;
+    chart.applyOptions({ height });
+    // The price scale settles on the next frame; the dot and tags follow it.
+    frameDocument.defaultView?.requestAnimationFrame(() => {
+      updateLiveDot();
+      updateChartTags(lastCrosshairParam);
+    });
+  };
+  frameDocument.defaultView?.addEventListener(
+    'message',
+    handleChartHeightMessage,
+  );
+
   return () => {
+    frameDocument.defaultView?.removeEventListener(
+      'message',
+      handleChartHeightMessage,
+    );
+    frameDocument.defaultView?.removeEventListener(
+      'message',
+      handlePriceReadoutMessage,
+    );
+    frameDocument.defaultView?.removeEventListener(
+      'message',
+      handleTimeRangeColorMessage,
+    );
+    frameDocument.defaultView?.removeEventListener(
+      'message',
+      handleThemeMessage,
+    );
+    if (headerPrice) {
+      headerPrice.textContent = formatHeaderPrice(livePrice);
+      headerPrice.style.display = '';
+    }
+    if (priceChange) priceChange.style.display = originalPriceChangeDisplay;
+    marketCapCaption.remove();
+    sideReadout.remove();
     frameDocument.defaultView?.removeEventListener(
       'message',
       handleHeaderModeMessage,
@@ -2755,6 +3041,7 @@ export function installTradingViewChart(
 export function waitForTradingViewChart(
   frame: { contentDocument: Document | null },
   initialHeaderMode: HeaderMode = 'demo',
+  onReady?: () => void,
 ) {
   let chartCleanup: (() => void) | undefined;
   let attempts = 0;
@@ -2765,6 +3052,7 @@ export function waitForTradingViewChart(
     if (chartCleanup || attempts >= 60) {
       window.clearInterval(timer);
     }
+    if (chartCleanup) onReady?.();
   }, 50);
 
   return () => {
