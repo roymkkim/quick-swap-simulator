@@ -1,3 +1,5 @@
+import { TOKENS, type TokenId } from '@/tokens';
+
 export type Theme = 'dark' | 'light';
 export type IconSet = 'material' | 'phosphor';
 export type HeaderMode = 'demo' | 'condensed';
@@ -27,6 +29,7 @@ export type BlockId =
   | 'position'
   | 'perps'
   | 'earnings'
+  | 'social'
   | 'security'
   | 'stats'
   | 'about'
@@ -38,6 +41,7 @@ export interface Block {
 }
 
 export interface LayoutConfig {
+  token: TokenId;
   sheet: SheetLayout;
   quote: QuoteStyle;
   sheetHeaderDetail: boolean;
@@ -67,10 +71,6 @@ export const CHART_HEIGHTS: Record<ChartHeight, number> = {
   tall: 320,
 };
 
-/** Ethereum figures from CoinGecko, December 17, 2026, 15:23 UTC. */
-export const MARKET_CAP = 179_130_672_547;
-export const VOLUME_24H = 12_647_430_458;
-
 export const BLOCK_LABELS: Record<BlockId, string> = {
   chart: 'Chart',
   actions: 'Action buttons',
@@ -78,6 +78,7 @@ export const BLOCK_LABELS: Record<BlockId, string> = {
   position: 'Your position',
   perps: 'Perps position',
   earnings: 'Earnings',
+  social: 'Social',
   security: 'Security and trust',
   stats: 'Stats',
   about: 'About',
@@ -89,7 +90,7 @@ export const POSITION_BLOCKS: BlockId[] = ['position', 'perps', 'earnings'];
 export const POSITIONS_LIST_ID = 'layout-positions-list';
 export const POSITION_ROW_ATTRIBUTE = 'data-position-row';
 
-export type TabId = 'positions' | 'info' | 'activity';
+export type TabId = 'positions' | 'social' | 'info' | 'activity';
 
 export const CONTENT_TABS: { id: TabId; label: string; blocks: BlockId[] }[] = [
   {
@@ -97,6 +98,7 @@ export const CONTENT_TABS: { id: TabId; label: string; blocks: BlockId[] }[] = [
     label: 'Positions',
     blocks: POSITION_BLOCKS,
   },
+  { id: 'social', label: 'Social', blocks: ['social'] },
   { id: 'info', label: 'Info', blocks: ['security', 'stats', 'about'] },
   { id: 'activity', label: 'Activity', blocks: ['activity'] },
 ];
@@ -104,6 +106,10 @@ export const CONTENT_TABS: { id: TabId; label: string; blocks: BlockId[] }[] = [
 /** The tab that holds a block, or undefined for blocks above the tabs. */
 export const tabOf = (id: BlockId) =>
   CONTENT_TABS.find((tab) => tab.blocks.includes(id))?.id;
+
+/** Some sections only exist for some tokens. */
+export const isBlockAvailable = (id: BlockId, token: TokenId) =>
+  !TOKENS[token].hiddenBlocks.includes(id);
 
 const BLOCK_IDS = Object.keys(BLOCK_LABELS) as BlockId[];
 
@@ -119,8 +125,8 @@ export function blocksFrom(visible: BlockId[]): Block[] {
   ];
 }
 
-/** Reset returns here, and links only store differences. */
-export const DEFAULT_LAYOUT: LayoutConfig = {
+const DEFAULT_LAYOUT: LayoutConfig = {
+  token: 'eth',
   sheet: 'slider',
   quote: 'page',
   sheetHeaderDetail: false,
@@ -141,6 +147,16 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
   animateFlash: true,
 };
 
+/**
+ * Reset returns here, and links only store differences. MoonBoy opens with
+ * tabs, which put Social right under the chart.
+ */
+export const defaultLayoutFor = (token: TokenId): LayoutConfig => ({
+  ...DEFAULT_LAYOUT,
+  token,
+  content: token === 'moonboy' ? 'tabs' : 'full',
+});
+
 export const PAGE_PRESETS: { label: string; blocks: Block[] }[] = [
   { label: 'Default', blocks: DEFAULT_LAYOUT.blocks },
   {
@@ -152,6 +168,7 @@ export const PAGE_PRESETS: { label: string; blocks: Block[] }[] = [
       'chart',
       'actions',
       'insights',
+      'social',
       'activity',
       'security',
       'stats',
@@ -163,6 +180,7 @@ export const PAGE_PRESETS: { label: string; blocks: Block[] }[] = [
     blocks: blocksFrom([
       'chart',
       'insights',
+      'social',
       'stats',
       'security',
       'about',
@@ -238,14 +256,15 @@ const FLAGS = [
 
 export function layoutToSearch(config: LayoutConfig) {
   const params = new URLSearchParams();
+  const defaults = defaultLayoutFor(config.token);
+  if (config.token !== DEFAULT_LAYOUT.token) params.set('token', config.token);
   (Object.keys(CHOICES) as (keyof typeof CHOICES)[]).forEach((key) => {
-    if (config[key] !== DEFAULT_LAYOUT[key]) params.set(key, config[key]);
+    if (config[key] !== defaults[key]) params.set(key, config[key]);
   });
   FLAGS.forEach((key) => {
-    if (config[key] !== DEFAULT_LAYOUT[key])
-      params.set(key, config[key] ? '1' : '0');
+    if (config[key] !== defaults[key]) params.set(key, config[key] ? '1' : '0');
   });
-  if (!sameBlocks(config.blocks, DEFAULT_LAYOUT.blocks)) {
+  if (!sameBlocks(config.blocks, defaults.blocks)) {
     params.set(
       'sections',
       config.blocks
@@ -259,7 +278,9 @@ export function layoutToSearch(config: LayoutConfig) {
 
 export function layoutFromSearch(search: string): LayoutConfig {
   const params = new URLSearchParams(search);
-  const config: LayoutConfig = { ...DEFAULT_LAYOUT };
+  const config = defaultLayoutFor(
+    params.get('token') === 'moonboy' ? 'moonboy' : 'eth',
+  );
   (Object.keys(CHOICES) as (keyof typeof CHOICES)[]).forEach((key) => {
     const value = params.get(key);
     if (value && (CHOICES[key] as readonly string[]).includes(value)) {

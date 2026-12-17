@@ -1,16 +1,16 @@
 import {
   CHART_HEIGHTS,
   LAYOUT_BLOCK_ATTRIBUTE,
-  MARKET_CAP,
   POSITIONS_LIST_ID,
   POSITION_ROW_ATTRIBUTE,
-  VOLUME_24H,
   type BlockId,
   type ChartHeight,
   type HeaderMode,
   type PriceReadout,
   type TimeRangeColor,
 } from '@/layout-config';
+import { createLiveChart } from '@/live-chart';
+import { LiveMarket } from '@/live-market';
 import { PHOSPHOR_PATHS, type IconName } from '@/phosphor-icons';
 import {
   rollText,
@@ -18,6 +18,8 @@ import {
   slideIn,
   type RollDirection,
 } from '@/roll-text';
+import { makeSocialFeed } from '@/social-feed';
+import { tokenOfFrame, type Token } from '@/tokens';
 import {
   CandlestickSeries,
   ColorType,
@@ -33,6 +35,8 @@ import {
 } from 'lightweight-charts';
 
 type Timeframe = '1H' | '1D' | '1W' | '1M' | '1Y';
+/** LIVE has its own chart; the rest share one. */
+type TimeRange = Timeframe | 'LIVE';
 
 const TIMEFRAMES: Timeframe[] = ['1H', '1D', '1W', '1M', '1Y'];
 /**
@@ -57,6 +61,8 @@ const COLOR = {
   success: 'var(--qs-success)',
   successMuted: 'var(--qs-success-muted)',
   error: 'var(--qs-error)',
+  errorMuted: 'var(--qs-error-muted)',
+  warning: 'var(--qs-warning)',
 } as const;
 type Color = (typeof COLOR)[keyof typeof COLOR];
 
@@ -66,7 +72,6 @@ const HEADING_SM = {
   fontWeight: '600',
   lineHeight: '24px',
 } as const;
-const LIVE_PRICE = 2255.8;
 const CHART_END_TIME = 1_755_838_500 as UTCTimestamp;
 
 const TIMEFRAME_CONFIG: Record<
@@ -87,11 +92,44 @@ const sourceValues = [
   84, 74, 80, 70, 62, 54, 60, 56, 64,
 ];
 
-function buildChartData(timeframe: Timeframe) {
+/** MoonBoy's rough path per time range, from its recent daily prices. */
+const MOONBOY_PATHS: Partial<Record<Timeframe, number[]>> = {
+  '1H': [2.62, 2.58, 2.7, 2.81, 2.72, 2.68, 2.9, 2.84, 2.87],
+  '1D': [2.75, 2.9, 3.1, 2.5, 2.12, 2.4, 3.0, 2.8, 2.87],
+  '1W': [2.7, 2.8, 2.2, 1.7, 2.2, 4.1, 2.6, 3.0, 5.6, 2.8, 2.87],
+  '1M': [2.1, 3.4, 8.9, 6.1, 7.2, 4.8, 5.3, 3.6, 3.9, 2.7, 2.2, 3.0, 2.87],
+};
+
+function moonboyCloses(timeframe: Timeframe, lastPrice: number) {
+  const { bars } = TIMEFRAME_CONFIG[timeframe];
+  const path = MOONBOY_PATHS[timeframe] ?? [2.87, 2.87];
+  let seed = TIMEFRAMES.indexOf(timeframe) + 11;
+  const random = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647 - 0.5;
+  };
+  let wobble = 0;
+  const closes = Array.from({ length: bars }, (_, index) => {
+    const t = (index / (bars - 1)) * (path.length - 1);
+    const lower = Math.min(Math.floor(t), path.length - 2);
+    const base = path[lower] + (path[lower + 1] - path[lower]) * (t - lower);
+    wobble = wobble * 0.72 + random() * 0.07;
+    return base * 1e-4 * (1 + wobble);
+  });
+  // The last bar is wherever the live price has gone since.
+  closes[bars - 1] = lastPrice;
+  return closes;
+}
+
+function buildChartData(
+  timeframe: Timeframe,
+  token: Token,
+  lastPrice: number,
+) {
   const { interval, bars } = TIMEFRAME_CONFIG[timeframe];
   const seed = TIMEFRAMES.indexOf(timeframe) + 1;
   const priceScale = 75.8 / 64;
-  const closes: number[] = [];
+  let closes: number[] = [];
 
   for (let index = 0; index < bars; index += 1) {
     const t = (index / Math.max(bars - 1, 1)) * (sourceValues.length - 1);
@@ -105,8 +143,14 @@ function buildChartData(timeframe: Timeframe) {
     closes.push(Number((2180 + (base + wobble) * priceScale).toFixed(2)));
   }
 
-  closes[closes.length - 1] = LIVE_PRICE;
-  const startTime = (CHART_END_TIME - (bars - 1) * interval) as UTCTimestamp;
+  closes[closes.length - 1] = token.price;
+  if (token.live) closes = moonboyCloses(timeframe, lastPrice);
+  const endTime = token.live
+    ? // The chart labels times as UTC, so this shifts them to local time.
+      Math.floor(Date.now() / 1000 / interval) * interval -
+      new Date().getTimezoneOffset() * 60
+    : CHART_END_TIME;
+  const startTime = (endTime - (bars - 1) * interval) as UTCTimestamp;
 
   const lineData: LineData<UTCTimestamp>[] = closes.map((value, index) => ({
     time: (startTime + index * interval) as UTCTimestamp,
@@ -115,15 +159,21 @@ function buildChartData(timeframe: Timeframe) {
 
   const candleData: (CandlestickData<UTCTimestamp> & { volume: number })[] =
     closes.map((close, index) => {
-      const open = index === 0 ? close - 4.2 : closes[index - 1];
-      const wick = 2.5 + ((index + seed) % 4) * 0.85;
+      const open =
+        index > 0 ? closes[index - 1] : token.live ? close : close - 4.2;
+      const wick =
+        (2.5 + ((index + seed) % 4) * 0.85) *
+        (token.live ? Math.max(close, open) * 0.006 : 1);
+      const round = (value: number) => Number(value.toFixed(token.decimals));
       return {
         time: (startTime + index * interval) as UTCTimestamp,
-        open: Number(open.toFixed(2)),
-        high: Number((Math.max(open, close) + wick).toFixed(2)),
-        low: Number((Math.min(open, close) - wick * 0.8).toFixed(2)),
+        open: round(open),
+        high: round(Math.max(open, close) + wick),
+        low: round(Math.min(open, close) - wick * 0.8),
         close,
-        volume: 180_000 + ((index * 37 + seed * 91) % 740_000),
+        volume: token.live
+          ? 120 + ((index * 337 + seed * 91) % 1_900)
+          : 180_000 + ((index * 37 + seed * 91) % 740_000),
       };
     });
 
@@ -136,6 +186,13 @@ export function installTradingViewChart(
 ) {
   const frameDocument = frame.contentDocument;
   if (!frameDocument) return;
+  const token = tokenOfFrame(frameDocument.defaultView);
+  const formatPrice = (price: number) =>
+    price.toLocaleString('en-US', {
+      minimumFractionDigits: token.decimals,
+      maximumFractionDigits: token.decimals,
+    });
+  const startPriceText = `$${formatPrice(token.price)}`;
   const resolveColor = (color: Color) => {
     const name = color.slice(4, -1);
     return (
@@ -201,14 +258,14 @@ export function installTradingViewChart(
   ).find(
     (element) =>
       element.childElementCount === 0 &&
-      element.textContent?.trim() === '$2,255.80',
+      element.textContent?.trim() === startPriceText,
   );
   const findPriceBlock = (priceEl: HTMLElement) => {
     let current: HTMLElement | null = priceEl;
     while (current) {
       const text = current.textContent ?? '';
-      if (text.includes('Today') && text.includes('$2,255.80')) {
-        if (text.includes('Ethereum')) {
+      if (text.includes('Today') && text.includes(startPriceText)) {
+        if (text.includes(token.name)) {
           const child = Array.from(current.children).find((element) => {
             const childText = element.textContent ?? '';
             return childText.includes('Today') && childText.includes('$');
@@ -226,9 +283,12 @@ export function installTradingViewChart(
   const originalPriceBlockVisibility = priceBlock?.style.visibility ?? '';
   const timeSelector = chartRegion.nextElementSibling as HTMLElement | null;
   const timeSelectorButtons = timeSelector?.querySelectorAll('button');
+  const timeRangeOf = (button: HTMLElement) => {
+    const label = button.textContent?.trim() as TimeRange;
+    return label === 'LIVE' || TIMEFRAMES.includes(label) ? label : undefined;
+  };
   const timeframeButtons = Array.from(timeSelectorButtons ?? []).filter(
-    (button): button is HTMLButtonElement =>
-      TIMEFRAMES.includes((button.textContent?.trim() ?? '') as Timeframe),
+    timeRangeOf,
   );
   const chartModeButton = timeSelectorButtons?.item(
     (timeSelectorButtons.length ?? 1) - 1,
@@ -246,14 +306,14 @@ export function installTradingViewChart(
     ariaLabel: button.getAttribute('aria-label'),
   }));
   const addedPositionNodes: Node[] = [];
-  const ethereumIcon = frameDocument.querySelector<HTMLImageElement>(
-    'img[alt="ETH"]',
+  const tokenIcon = frameDocument.querySelector<HTMLImageElement>(
+    `img[alt="${token.symbol}"]`,
   );
   const backIcon = frameDocument.querySelector<HTMLImageElement>(
     'img[alt="back"]',
   );
   const topHeader = backIcon?.closest<HTMLElement>('div.relative');
-  const tokenHeaderRow = ethereumIcon?.parentElement as HTMLElement | null;
+  const tokenHeaderRow = tokenIcon?.parentElement as HTMLElement | null;
   const topHeaderCenter = topHeader
     ? Array.from(topHeader.children).find((child) =>
         child.classList.contains('absolute'),
@@ -326,6 +386,10 @@ export function installTradingViewChart(
         'M11 17h2v-6h-2v6Zm1-15C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2Zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8ZM11 9h2V7h-2v2Z',
       swap_horiz:
         'M6.99 11 3 15l3.99 4v-3H14v-2H6.99v-3ZM21 9l-3.99-4v3H10v2h7.01v3L21 9Z',
+      add_reaction:
+        'M7 9.5C7 8.67 7.67 8 8.5 8s1.5.67 1.5 1.5S9.33 11 8.5 11 7 10.33 7 9.5zm5 8c2.33 0 4.31-1.46 5.11-3.5H6.89c.8 2.04 2.78 3.5 5.11 3.5zm3.5-6.5c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5zM22 1h-2v2h-2v2h2v2h2V5h2V3h-2V1zm-2 11c0 4.42-3.58 8-8 8s-8-3.58-8-8 3.58-8 8-8c1.46 0 2.82.4 4 1.08V2.84A9.929 9.929 0 0 0 11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12c0-1.05-.17-2.05-.47-3H19.4c.38.93.6 1.94.6 3z',
+      error:
+        'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z',
       add: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2Z',
       north_east:
         'M9 5v2h6.59L4 18.59 5.41 20 17 8.41V15h2V5H9Z',
@@ -382,7 +446,7 @@ export function installTradingViewChart(
     });
     return pairIcons(name, icon, color, size);
   };
-  const condensedAddress = '0x12C7e...q135f';
+  const condensedAddress = token.shortAddress;
   const originalTokenHeaderDisplay = tokenHeaderRow?.style.display ?? '';
   const originalTopHeaderCenterDisplay = topHeaderCenter?.style.display ?? '';
   const condensedHeader = frameDocument.createElement('div');
@@ -400,7 +464,7 @@ export function installTradingViewChart(
     pointerEvents: 'auto',
   });
 
-  const condensedTokenIcon = ethereumIcon?.cloneNode(true) as HTMLImageElement | null;
+  const condensedTokenIcon = tokenIcon?.cloneNode(true) as HTMLImageElement | null;
   if (condensedTokenIcon) {
     condensedTokenIcon.removeAttribute('alt');
     Object.assign(condensedTokenIcon.style, {
@@ -420,7 +484,7 @@ export function installTradingViewChart(
     gap: '2px',
   });
   condensedCopy.append(
-    makeText('Ethereum', {
+    makeText(token.name, {
       color: COLOR.text,
       fontSize: '16px',
       fontWeight: '600',
@@ -506,12 +570,12 @@ export function installTradingViewChart(
     let copied = false;
     try {
       await frameDocument.defaultView?.navigator.clipboard.writeText(
-        condensedAddress,
+        token.address,
       );
       copied = true;
     } catch {
       const fallbackInput = frameDocument.createElement('textarea');
-      fallbackInput.value = condensedAddress;
+      fallbackInput.value = token.address;
       Object.assign(fallbackInput.style, {
         position: 'fixed',
         opacity: '0',
@@ -575,8 +639,8 @@ export function installTradingViewChart(
     addedPositionNodes.push(divider);
     return divider;
   };
-  const makeEthereumIcon = () => {
-    const icon = ethereumIcon?.cloneNode(true) as HTMLImageElement | null;
+  const makeTokenIcon = () => {
+    const icon = tokenIcon?.cloneNode(true) as HTMLImageElement | null;
     if (!icon) return null;
     icon.removeAttribute('alt');
     Object.assign(icon.style, {
@@ -608,7 +672,7 @@ export function installTradingViewChart(
   const makeNetworkBadge = () => {
     const badge = frameDocument.createElement('img');
     badge.src = new URL(
-      `${import.meta.env.BASE_URL}eth-network.png`,
+      `${import.meta.env.BASE_URL}${token.networkIcon}`,
       frameDocument.baseURI,
     ).href;
     badge.alt = '';
@@ -657,7 +721,7 @@ export function installTradingViewChart(
       minWidth: '0',
       gap: '12px',
     });
-    const icon = showNetwork ? null : makeEthereumIcon();
+    const icon = showNetwork ? null : makeTokenIcon();
     if (icon) left.append(icon);
 
     const copy = frameDocument.createElement('div');
@@ -805,18 +869,18 @@ export function installTradingViewChart(
     row.append(copy);
     return row;
   };
-  const makeActivityIcon = () => makeEthereumIcon();
+  const makeActivityIcon = () => makeTokenIcon();
   const makeActivitySection = () => {
     const activitySection = frameDocument.createElement('div');
     activitySection.className = 'px-4';
     activitySection.append(
-      makeText('USD Coin activity', {
+      makeText(token.live ? `${token.name} activity` : 'USD Coin activity', {
         color: COLOR.text,
         fontSize: '20px',
         fontWeight: '500',
         lineHeight: '24px',
       }),
-      makeText('Jan 16, 2026', {
+      makeText(token.live ? 'Dec 14, 2026' : 'Jan 16, 2026', {
         marginTop: '28px',
         color: COLOR.textAlt,
         fontSize: '16px',
@@ -844,14 +908,14 @@ export function installTradingViewChart(
     const transactionText = frameDocument.createElement('div');
     Object.assign(transactionText.style, { minWidth: '0' });
     transactionText.append(
-      makeText('Received USDC', {
+      makeText(token.live ? `Bought ${token.symbol}` : 'Received USDC', {
         color: COLOR.text,
         fontSize: '16px',
         fontWeight: '500',
         lineHeight: '24px',
         whiteSpace: 'nowrap',
       }),
-      makeText('From: Cc3bPpZ...rTCu6', {
+      makeText(token.live ? 'For 267.56 USDC' : 'From: Cc3bPpZ...rTCu6', {
         marginTop: '2px',
         color: COLOR.textAlt,
         fontSize: '14px',
@@ -865,7 +929,7 @@ export function installTradingViewChart(
     transactionCopy.append(transactionText);
     transactionRow.append(
       transactionCopy,
-      makeText('+20.27 USDC', {
+      makeText(token.live ? `+1.25M ${token.symbol}` : '+20.27 USDC', {
         flex: '0 0 auto',
         color: COLOR.success,
         fontSize: '16px',
@@ -877,7 +941,9 @@ export function installTradingViewChart(
     activitySection.append(transactionRow);
 
     const historyLink = frameDocument.createElement('a');
-    historyLink.href = 'https://solscan.io/';
+    historyLink.href = token.live
+      ? `https://solscan.io/token/${token.address}`
+      : 'https://solscan.io/';
     historyLink.target = '_blank';
     historyLink.rel = 'noreferrer';
     historyLink.textContent = 'View full history on Solscan';
@@ -926,7 +992,9 @@ export function installTradingViewChart(
     banner.append(
       headingRow,
       makeText(
-        'Bitcoin is struggling continuing a sharp downtrend due to extreme fear of US and Iran tensions, weak...',
+        token.live
+          ? 'MoonBoy started the day up 4.09% on lighter trading. The top 10 holders own 28.79% of the supply...'
+          : 'Bitcoin is struggling continuing a sharp downtrend due to extreme fear of US and Iran tensions, weak...',
         {
           marginTop: '8px',
           color: COLOR.text,
@@ -1385,7 +1453,7 @@ export function installTradingViewChart(
       border: '0',
       transform: 'translateZ(0)',
     });
-    insightsContent.append(insightVideo);
+    if (!token.live) insightsContent.append(insightVideo);
 
     const makeInsightSection = (title: string, body: string) => {
       const section = frameDocument.createElement('section');
@@ -1416,6 +1484,40 @@ export function installTradingViewChart(
     );
     lastSourceCredit.style.marginBottom = '0';
 
+    const appendMoonboyInsights = () => {
+      insightsContent.append(
+        makeText('MoonBoy starts the day higher on lighter trading', {
+          color: COLOR.text,
+          fontSize: '20px',
+          fontWeight: '600',
+          lineHeight: '24px',
+        }),
+        makeText(
+          'The price was up 4.09% on December 17, while 24h volume was down 52.88% from the day before.',
+          {
+            marginTop: '8px',
+            marginBottom: '18px',
+            color: COLOR.textAlt,
+            fontSize: '16px',
+            fontWeight: '400',
+            lineHeight: '24px',
+          },
+        ),
+        makeInsightSection(
+          'Trading',
+          '155 traders made 886 trades in 24 hours, worth about $24K in total.',
+        ),
+        makeInsightSection(
+          'Holders',
+          '5,054 wallets hold MoonBoy. The top 10 own 28.79% of the supply, so a few wallets can move the price.',
+        ),
+        makeInsightSection(
+          'A new token',
+          'MoonBoy was created in November 2026 and is not verified. It has traded between $0.0002 and $0.0009 so far.',
+        ),
+      );
+    };
+    const appendMarketInsights = () => {
     insightsContent.append(
       makeText('BTC at a 15-month low due to “extreme fear”', {
         color: COLOR.text,
@@ -1505,6 +1607,9 @@ export function installTradingViewChart(
         '@CryptoMichNL · 1mo ago',
       ),
     );
+    };
+    if (token.live) appendMoonboyInsights();
+    else appendMarketInsights();
 
     const insightsFeedback = frameDocument.createElement('div');
     Object.assign(insightsFeedback.style, {
@@ -1581,7 +1686,7 @@ export function installTradingViewChart(
       });
       return divider;
     };
-    const makeCheckRow = (label: string) => {
+    const makeCheckRow = (label: string, isRisk = false) => {
       const row = frameDocument.createElement('div');
       Object.assign(row.style, {
         display: 'flex',
@@ -1590,7 +1695,9 @@ export function installTradingViewChart(
         marginTop: '16px',
       });
       row.append(
-        makeFontIcon('check_circle', 20, COLOR.success),
+        isRisk
+          ? makeMaterialIcon('error', 20, COLOR.warning)
+          : makeFontIcon('check_circle', 20, COLOR.success),
         makeText(label, {
           color: COLOR.text,
           fontSize: '16px',
@@ -1649,14 +1756,16 @@ export function installTradingViewChart(
     };
 
     securityContent.append(
-      makeText('Verified', {
-        color: COLOR.success,
+      makeText(token.live ? 'Caution' : 'Verified', {
+        color: token.live ? COLOR.warning : COLOR.success,
         fontSize: '20px',
         fontWeight: '500',
         lineHeight: '24px',
       }),
       makeText(
-        'No risk signals detected. Always research any asset before trading.',
+        token.live
+          ? 'New meme coins can lose most of their value in minutes. Check these before trading.'
+          : 'No risk signals detected. Always research any asset before trading.',
         {
           marginTop: '8px',
           color: COLOR.textAlt,
@@ -1665,10 +1774,19 @@ export function installTradingViewChart(
           lineHeight: '24px',
         },
       ),
-      makeCheckRow('High trading volume'),
-      makeCheckRow('Established reputation'),
-      makeCheckRow('Listed on exchange'),
-      makeCheckRow('Published contract'),
+      ...(token.live
+        ? [
+            'Unverified token',
+            'Created less than a month ago',
+            'Top 10 holders own 28.79%',
+            'Low liquidity, about $79K',
+          ].map((label) => makeCheckRow(label, true))
+        : [
+            'High trading volume',
+            'Established reputation',
+            'Listed on exchange',
+            'Published contract',
+          ].map((label) => makeCheckRow(label))),
       makeSecurityDivider(),
     );
 
@@ -1686,7 +1804,7 @@ export function installTradingViewChart(
         fontWeight: '400',
         lineHeight: '20px',
       }),
-      makeText('120.70M ETH', {
+      makeText(token.live ? '972.11M MOONBOY' : '120.70M ETH', {
         marginTop: '4px',
         color: COLOR.text,
         fontSize: '20px',
@@ -1706,7 +1824,7 @@ export function installTradingViewChart(
     });
     const distributionFill = frameDocument.createElement('div');
     Object.assign(distributionFill.style, {
-      width: '38.2%',
+      width: token.live ? '28.79%' : '38.2%',
       height: '100%',
       borderRadius: '999px',
       background: COLOR.primary,
@@ -1762,8 +1880,8 @@ export function installTradingViewChart(
       return row;
     };
     securityContent.append(
-      makeLegendRow(COLOR.primary, 'Top 10 holders', '38.2%'),
-      makeLegendRow(COLOR.textMuted, 'Other', '61.8%'),
+      makeLegendRow(COLOR.primary, 'Top 10 holders', token.live ? '28.79%' : '38.2%'),
+      makeLegendRow(COLOR.textMuted, 'Other', token.live ? '71.21%' : '61.8%'),
     );
 
     securityContent.append(
@@ -1809,6 +1927,7 @@ export function installTradingViewChart(
         }),
       );
     });
+    const taxHeading = securityContent.lastElementChild;
     securityContent.append(taxRow, taxLabels);
     const feesPill = frameDocument.createElement('div');
     Object.assign(feesPill.style, {
@@ -1830,6 +1949,12 @@ export function installTradingViewChart(
       }),
     );
     securityContent.append(feesPill, makeSecurityDivider());
+    if (token.live) {
+      // No tax data for this token, so the section is left out.
+      [taxHeading, taxRow, taxLabels, feesPill].forEach((node) =>
+        node?.remove(),
+      );
+    }
 
     securityContent.append(
       makeText('Token Info', {
@@ -1848,15 +1973,15 @@ export function installTradingViewChart(
       marginTop: '16px',
     });
     infoGrid.append(
-      makeInfoCell('Created', 'Thu Jul 30 2015'),
-      makeInfoCell('Token age', '11 yr'),
-      makeInfoCell('Network', 'Ethereum'),
-      makeInfoCell('Type', 'Native'),
+      makeInfoCell('Created', token.live ? 'Nov 2026' : 'Thu Jul 30 2015'),
+      makeInfoCell('Token age', token.live ? 'Under 1 mo' : '11 yr'),
+      makeInfoCell('Network', token.network),
+      makeInfoCell('Type', token.live ? 'Meme coin' : 'Native'),
     );
     securityContent.append(infoGrid, makeSecurityDivider());
 
     securityContent.append(
-      makeText('Official links', {
+      makeText(token.live ? 'Links' : 'Official links', {
         color: COLOR.text,
         fontSize: '20px',
         fontWeight: '500',
@@ -1870,6 +1995,15 @@ export function installTradingViewChart(
       gap: '8px',
       marginTop: '16px',
     });
+    if (token.live) {
+      linksWrap.append(
+        makeLinkChip(
+          'Solscan',
+          `https://solscan.io/token/${token.address}`,
+          makeFontIcon('travel_explore', 16, COLOR.text),
+        ),
+      );
+    } else {
     linksWrap.append(
       makeLinkChip(
         'Website',
@@ -1892,6 +2026,7 @@ export function installTradingViewChart(
         makeFontIcon('travel_explore', 16, COLOR.text),
       ),
     );
+    }
     securityContent.append(linksWrap);
     securityContent.append(
       makeText(
@@ -2079,6 +2214,11 @@ export function installTradingViewChart(
     }
   });
 
+  /** Rows that follow the live price. */
+  const livePositionRows: HTMLElement[] = [];
+  const formatBalance = token.live
+    ? `${token.balance / 1e6}M ${token.symbol}`
+    : '0.4424 ETH';
   if (yourPositionSection) {
     clearSectionTopMargin(yourPositionSection);
     const positionGrid = Array.from(yourPositionSection.children).find(
@@ -2093,11 +2233,12 @@ export function installTradingViewChart(
       });
     }
     const tokenRow = makePositionRow({
-      title: 'Ethereum',
-      subtitle: '0.4424 ETH',
+      title: token.name,
+      subtitle: formatBalance,
       amount: '$10,001.11',
       change: '+1.31%',
     });
+    livePositionRows.push(tokenRow);
     if (positionGrid) {
       positionGrid.remove();
       yourPositionSection.append(tokenRow);
@@ -2134,6 +2275,22 @@ export function installTradingViewChart(
     );
     addedPositionNodes.push(marketInsightsBanner);
   }
+
+  const socialFeed = token.live
+    ? makeSocialFeed({
+        frameDocument,
+        symbol: token.symbol,
+        color: COLOR,
+        formatPrice: (price) => `$${price.toLocaleString('en-US', { maximumFractionDigits: 6 })}`,
+        makeTokenIcon,
+        makeIcon: makeMaterialIcon,
+        // Copying a trade starts where Buy does.
+        onCopyTrade: () =>
+          tokenDetailsFooter
+            ?.querySelectorAll<HTMLButtonElement>('button')[1]
+            ?.click(),
+      })
+    : null;
 
   if (securitySection?.parentNode) {
     const perpsSection = frameDocument.createElement('div');
@@ -2228,8 +2385,8 @@ export function installTradingViewChart(
     const listRows = [
       {
         block: 'position',
-        title: 'On Ethereum',
-        subtitle: '0.4424 ETH',
+        title: `On ${token.network}`,
+        subtitle: formatBalance,
         amount: '$10,001.11',
         change: '+1.31%',
       },
@@ -2255,6 +2412,7 @@ export function installTradingViewChart(
       const row = makePositionRow({ ...content, showNetwork: true });
       row.setAttribute(POSITION_ROW_ATTRIBUTE, block);
       row.style.marginTop = '0';
+      if (block === 'position') livePositionRows.push(row);
       positionsList.append(row);
     });
     securitySection.parentNode.insertBefore(positionsList, securitySection);
@@ -2267,6 +2425,15 @@ export function installTradingViewChart(
     securitySection.parentNode.insertBefore(earningsSection, securitySection);
     securitySection.parentNode.insertBefore(earningsDivider, securitySection);
     addedPositionNodes.push(perpsSection, earningsSection);
+
+    if (socialFeed) {
+      socialFeed.element.setAttribute(LAYOUT_BLOCK_ATTRIBUTE, 'social');
+      securitySection.parentNode.insertBefore(
+        socialFeed.element,
+        securitySection,
+      );
+      addedPositionNodes.push(socialFeed.element);
+    }
 
     if (aboutSection?.parentNode) {
       const activityDivider = makeDivider();
@@ -2338,9 +2505,13 @@ export function installTradingViewChart(
   chartHost.append(chartInner);
   chartRegion.append(chartHost);
 
-  let activeTimeframe: Timeframe = '1H';
+  let activeTimeframe: TimeRange = '1H';
   let timeRangeColor: TimeRangeColor = 'green';
-  let { lineData, candleData } = buildChartData(activeTimeframe);
+  let { lineData, candleData } = buildChartData(
+    '1H',
+    token,
+    token.price,
+  );
   const chart = createChart(chartInner, {
     width: chartInner.clientWidth,
     height: 240,
@@ -2382,11 +2553,7 @@ export function installTradingViewChart(
       barSpacing: 5.4,
     },
     localization: {
-      priceFormatter: (price: number) =>
-        price.toLocaleString('en-US', {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        }),
+      priceFormatter: formatPrice,
     },
     handleScroll: {
       mouseWheel: false,
@@ -2403,17 +2570,15 @@ export function installTradingViewChart(
 
   let activeSeries: ISeriesApi<SeriesType>;
   let activeMode: 'line' | 'candles' = 'line';
-  const livePrice = LIVE_PRICE;
-  const formatHeaderPrice = (price: number) =>
-    `$${price.toLocaleString('en-US', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })}`;
+  let livePrice = token.price;
+  let volume24h = token.volume24h;
+  const formatHeaderPrice = (price: number) => `$${formatPrice(price)}`;
   const formatCompactUsd = (value: number) => {
     const units = [
       [1e12, 'T'],
       [1e9, 'B'],
       [1e6, 'M'],
+      [1e3, 'K'],
     ] as const;
     const [size, suffix] = units.find(([unit]) => value >= unit) ?? [1, ''];
     return `$${(value / size).toFixed(1)}${suffix}`;
@@ -2520,22 +2685,22 @@ export function installTradingViewChart(
     return value;
   };
   const inlineMarketCap = makeInlineStat('MCap');
-  makeInlineStat('Vol').textContent = formatCompactUsd(VOLUME_24H);
+  const inlineVolume = makeInlineStat('Vol');
   priceChange?.append(inlineStats);
 
   let priceReadout: PriceReadout = 'price';
   let headerShowsMarketCap = false;
   let sideShowsVolume = false;
-  let shownPrice = LIVE_PRICE;
-  const renderPriceReadout = (roll?: RollDirection) => {
+  let shownPrice = token.price;
+  const renderPriceReadout = (roll?: RollDirection, isTicking = false) => {
     const show = (
       element: HTMLElement,
       text: string,
       align?: 'start' | 'end',
     ) =>
-      roll ? rollText(element, text, roll, align) : setText(element, text);
+      roll ? rollText(element, text, roll, align, isTicking) : setText(element, text);
     // Supply is constant, so market cap follows the price while scrubbing.
-    const marketCap = formatCompactUsd(MARKET_CAP * (shownPrice / LIVE_PRICE));
+    const marketCap = formatCompactUsd(token.supply * shownPrice);
     const isSwitch = priceReadout === 'switch';
     const showsCap = isSwitch && headerShowsMarketCap;
     show(headerValue, showsCap ? marketCap : formatHeaderPrice(shownPrice));
@@ -2557,9 +2722,10 @@ export function installTradingViewChart(
     sideReadout.style.display = priceReadout === 'side' ? 'block' : 'none';
     inlineStats.style.display = priceReadout === 'inline' ? '' : 'none';
     setText(inlineMarketCap, marketCap);
+    setText(inlineVolume, formatCompactUsd(volume24h));
     show(
       sideValue,
-      sideShowsVolume ? formatCompactUsd(VOLUME_24H) : marketCap,
+      sideShowsVolume ? formatCompactUsd(volume24h) : marketCap,
       'end',
     );
     sideLabel.textContent = sideShowsVolume ? '24h volume' : 'Market cap';
@@ -2594,11 +2760,7 @@ export function installTradingViewChart(
     shownPrice = price;
     renderPriceReadout();
   };
-  const formatUsd = (price: number) =>
-    `$${price.toLocaleString('en-US', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })}`;
+  const formatUsd = formatHeaderPrice;
   const formatVolume = (volume: number) => {
     if (volume >= 1_000_000) return `$${(volume / 1_000_000).toFixed(2)}M`;
     if (volume >= 1_000) return `$${Math.round(volume / 1_000)}K`;
@@ -2738,6 +2900,13 @@ export function installTradingViewChart(
 
   const updateChartTags = (param?: MouseEventParams) => {
     if (!activeSeries) return;
+    if (activeTimeframe === 'LIVE') {
+      [lastPriceTag, crosshairPriceTag, crosshairTimeTag].forEach((tag) => {
+        tag.style.display = 'none';
+      });
+      updateOhlcOverlay();
+      return;
+    }
 
     const pane = chart.paneSize();
     const lastY = activeSeries.priceToCoordinate(livePrice);
@@ -2858,6 +3027,24 @@ export function installTradingViewChart(
       animation: quick-swap-live-pulse 2s ease-out infinite;
       pointer-events: none;
     }
+    @keyframes quick-swap-live-mark {
+      50% {
+        opacity: 0.35;
+      }
+    }
+    .quick-swap-live-mark {
+      width: 6px;
+      height: 6px;
+      margin-right: 6px;
+      border-radius: 999px;
+      background: currentColor;
+      animation: quick-swap-live-mark 1.6s ease-in-out infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .quick-swap-live-mark {
+        animation: none;
+      }
+    }
     .quick-swap-chart-tag {
       position: absolute;
       z-index: 4;
@@ -2935,7 +3122,12 @@ export function installTradingViewChart(
   chartHost.append(liveDot);
 
   const updateLiveDot = () => {
-    if (!activeSeries || activeMode !== 'line' || isLineScrubbing()) {
+    if (
+      !activeSeries ||
+      activeMode !== 'line' ||
+      activeTimeframe === 'LIVE' ||
+      isLineScrubbing()
+    ) {
       liveDot.style.display = 'none';
       updateChartTags(lastCrosshairParam);
       return;
@@ -2957,6 +3149,151 @@ export function installTradingViewChart(
     updateChartTags(lastCrosshairParam);
   };
 
+  // MoonBoy trades all the time: its own chart on LIVE, and a moving last bar
+  // on the other time ranges.
+  const market = token.live
+    ? new LiveMarket(token.price, 0.00022, 0.00088)
+    : null;
+  const liveChart =
+    market &&
+    createLiveChart({
+      frameDocument,
+      host: chartHost,
+      market,
+      formatPrice,
+      readColors: () => ({
+        bg: resolveColor(COLOR.bg),
+        up: resolveColor(COLOR.success),
+        down: resolveColor(COLOR.error),
+        inverse: resolveColor(COLOR.inverse),
+        text: resolveColor(COLOR.text),
+        textAlt: resolveColor(COLOR.textAlt),
+        textMuted: resolveColor(COLOR.textMuted),
+        tag: resolveColor(COLOR.onSheet),
+      }),
+      onScrub: (price) => setHeaderPrice(price ?? livePrice),
+    });
+
+  const statValue = (label: string) =>
+    Array.from(statsSection?.querySelectorAll<HTMLElement>('div') ?? []).find(
+      (element) =>
+        element.childElementCount === 0 && element.textContent === label,
+    )?.nextElementSibling as HTMLElement | null | undefined;
+  const statMarketCap = statValue('Market cap');
+  const statVolume = statValue('24h volume');
+  const statHigh = statValue('24h high');
+  let high24h = 0.00031;
+
+  const showPositionValue = () => {
+    const value = token.balance * livePrice;
+    const gain = livePrice / token.averageCost - 1;
+    livePositionRows.forEach((row) => {
+      const lines = row.lastElementChild;
+      // One list pairs the text by line; the section row by column.
+      const isPaired = row.style.flexDirection === 'column';
+      const [amount, change] = (
+        isPaired
+          ? [row.children[0].lastElementChild, row.children[1].lastElementChild]
+          : [lines?.children[0], lines?.children[1]]
+      ) as HTMLElement[];
+      setText(amount, `$${value.toFixed(2)}`);
+      setText(change, `${gain >= 0 ? '+' : ''}${(gain * 100).toFixed(2)}%`);
+      change.style.color = gain >= 0 ? COLOR.success : COLOR.error;
+    });
+  };
+
+  /** Everything on the page that quotes the live price, about once a second. */
+  const showLivePrice = () => {
+    if (!market) return;
+    const direction = market.price >= livePrice ? 1 : -1;
+    livePrice = market.price;
+    high24h = Math.max(high24h, livePrice);
+    const frameWindow = frameDocument.defaultView as
+      | (Window & { __quickSwapPrice?: number })
+      | null;
+    // The swap sheet quotes with this price.
+    if (frameWindow) frameWindow.__quickSwapPrice = livePrice;
+
+    const isScrubbing =
+      liveChart?.scrubbing ||
+      (activeTimeframe !== 'LIVE' && Boolean(lastCrosshairParam));
+    if (!isScrubbing) {
+      shownPrice = livePrice;
+      renderPriceReadout(direction, true);
+    }
+    const change = livePrice - token.openToday;
+    const sign = change >= 0 ? '+' : '-';
+    const percent = `${Math.abs((change / token.openToday) * 100).toFixed(2)}%`;
+    const changeText = priceChange?.firstElementChild as HTMLElement | null;
+    if (changeText) {
+      setText(
+        changeText,
+        // The row has no space for both once the stats join it.
+        priceReadout === 'inline'
+          ? `${sign}${percent}`
+          : `${sign}$${formatPrice(Math.abs(change))} (${percent})`,
+      );
+      changeText.style.color = change >= 0 ? COLOR.success : COLOR.error;
+    }
+    setText(marketCapChange, `${sign}${percent}`);
+    marketCapChange.style.color = change >= 0 ? COLOR.success : COLOR.error;
+
+    if (statMarketCap) {
+      setText(statMarketCap, formatCompactUsd(token.supply * livePrice));
+    }
+    if (statVolume) setText(statVolume, formatCompactUsd(volume24h));
+    if (statHigh) setText(statHigh, `$${high24h.toFixed(5)}`);
+    showPositionValue();
+    socialFeed?.update(livePrice);
+
+    if (activeTimeframe === 'LIVE') return;
+    const lastLine = lineData[lineData.length - 1];
+    const lastCandle = candleData[candleData.length - 1];
+    lastLine.value = livePrice;
+    lastCandle.close = livePrice;
+    lastCandle.high = Math.max(lastCandle.high, livePrice);
+    lastCandle.low = Math.min(lastCandle.low, livePrice);
+    activeSeries.update(activeMode === 'line' ? lastLine : lastCandle);
+    updateLiveDot();
+  };
+
+  let liveFrame: number | undefined;
+  if (market && liveChart) {
+    headerValue.style.fontVariantNumeric = 'tabular-nums';
+    sideValue.style.fontVariantNumeric = 'tabular-nums';
+    const feedTrade = market.onTrade;
+    market.onTrade = (trade) => {
+      volume24h += trade.usd;
+      feedTrade?.(trade);
+    };
+    let last: number | undefined;
+    let sinceUpdate = 0;
+    const run = (time: number) => {
+      liveFrame = frameDocument.defaultView?.requestAnimationFrame(run);
+      const seconds = last === undefined ? 0 : (time - last) / 1000;
+      last = time;
+      if (seconds <= 0) return;
+      market.step(seconds);
+      liveChart.frame(seconds);
+      sinceUpdate += seconds;
+      // Long enough for the digits to finish rolling.
+      if (sinceUpdate < 1.1) return;
+      sinceUpdate = 0;
+      showLivePrice();
+    };
+    liveFrame = frameDocument.defaultView?.requestAnimationFrame(run);
+    showPositionValue();
+    socialFeed?.update(livePrice);
+
+    // A pulsing dot marks the LIVE button.
+    const liveMark = frameDocument.createElement('span');
+    liveMark.className = 'quick-swap-live-mark';
+    timeframeButtons
+      .find((button) => timeRangeOf(button) === 'LIVE')
+      ?.prepend(liveMark);
+    addedPositionNodes.push(liveMark);
+  }
+
   const updateChartModeIcon = () => {
     if (!chartModeButton) return;
 
@@ -2972,6 +3309,7 @@ export function installTradingViewChart(
       chartModeButton.replaceChildren(lineIcon);
       chartModeButton.setAttribute('aria-label', 'Show line chart');
     }
+    paintIcons();
   };
 
   const showSeries = (mode: 'line' | 'candles') => {
@@ -2990,6 +3328,11 @@ export function installTradingViewChart(
         priceLineColor: resolveColor(COLOR.success),
         priceLineStyle: 2,
         lastValueVisible: false,
+        priceFormat: {
+          type: 'price',
+          precision: token.decimals,
+          minMove: 10 ** -token.decimals,
+        },
       });
       series.setData(lineData);
       activeSeries = series;
@@ -3003,6 +3346,11 @@ export function installTradingViewChart(
         wickDownColor: resolveColor(COLOR.error),
         priceLineVisible: true,
         lastValueVisible: false,
+        priceFormat: {
+          type: 'price',
+          precision: token.decimals,
+          minMove: 10 ** -token.decimals,
+        },
       });
       series.setData(candleData);
       activeSeries = series;
@@ -3055,14 +3403,15 @@ export function installTradingViewChart(
     });
     showSeries(activeMode);
     applyTimeframeStyles(activeTimeframe);
+    liveChart?.refreshColors();
   };
   frameDocument.defaultView?.addEventListener('message', handleThemeMessage);
 
-  const applyTimeframeStyles = (timeframe: Timeframe) => {
+  const applyTimeframeStyles = (timeframe: TimeRange) => {
     const isMuted = timeRangeColor === 'muted';
     const idleColor = isMuted ? COLOR.textAlt : COLOR.success;
     timeframeButtons.forEach((button) => {
-      const isActive = button.textContent?.trim() === timeframe;
+      const isActive = timeRangeOf(button) === timeframe;
       const activeBackground = isMuted ? COLOR.section : COLOR.success;
       const activeColor = isMuted ? COLOR.text : COLOR.inverse;
       button.style.background = isActive ? activeBackground : 'transparent';
@@ -3081,9 +3430,18 @@ export function installTradingViewChart(
     handleTimeRangeColorMessage,
   );
 
-  const applyTimeframe = (timeframe: Timeframe) => {
+  const applyTimeframe = (timeframe: TimeRange) => {
     activeTimeframe = timeframe;
-    const nextData = buildChartData(timeframe);
+    const isLive = timeframe === 'LIVE';
+    chartInner.style.visibility = isLive ? 'hidden' : '';
+    liveChart?.setVisible(isLive);
+    if (isLive) {
+      applyTimeframeStyles(timeframe);
+      showSeries('line');
+      setHeaderPrice(livePrice);
+      return;
+    }
+    const nextData = buildChartData(timeframe, token, livePrice);
     lineData = nextData.lineData;
     candleData = nextData.candleData;
     const config = TIMEFRAME_CONFIG[timeframe];
@@ -3096,9 +3454,8 @@ export function installTradingViewChart(
   };
 
   const handleTimeframeClick = (event: Event) => {
-    const button = event.currentTarget as HTMLButtonElement;
-    const timeframe = button.textContent?.trim() as Timeframe;
-    if (!TIMEFRAMES.includes(timeframe)) return;
+    const timeframe = timeRangeOf(event.currentTarget as HTMLButtonElement);
+    if (!timeframe) return;
     event.preventDefault();
     event.stopPropagation();
     event.stopImmediatePropagation();
@@ -3110,11 +3467,13 @@ export function installTradingViewChart(
   });
 
   const toggleChartMode = () => {
+    // Live trading has no candles, so this moves on to the last hour.
+    if (activeTimeframe === 'LIVE') applyTimeframe('1H');
     showSeries(activeMode === 'line' ? 'candles' : 'line');
     paintIcons();
   };
   chartModeButton?.addEventListener('click', toggleChartMode);
-  applyTimeframe('1H');
+  applyTimeframe(token.live ? 'LIVE' : '1H');
   chart.timeScale().subscribeVisibleLogicalRangeChange(updateLiveDot);
   chart.subscribeCrosshairMove(updateHeaderPrice);
 
@@ -3146,6 +3505,10 @@ export function installTradingViewChart(
   );
 
   return () => {
+    if (liveFrame !== undefined) {
+      frameDocument.defaultView?.cancelAnimationFrame(liveFrame);
+    }
+    liveChart?.destroy();
     frameDocument.defaultView?.removeEventListener(
       'message',
       handleChartHeightMessage,

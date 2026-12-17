@@ -5,6 +5,7 @@ import {
   POSITION_BLOCKS,
   POSITION_ROW_ATTRIBUTE,
   tabOf,
+  isBlockAvailable,
   toPrototypeProps,
   type BlockId,
   type EdgeStyle,
@@ -12,6 +13,7 @@ import {
   type LayoutConfig,
   type TabId,
 } from '@/layout-config';
+import { SOCIAL_HEADING_ID } from '@/social-feed';
 
 const SCROLLER = '.flex-1.overflow-y-auto.overflow-x-hidden';
 const FOOTER = '.absolute.bottom-0.left-0.right-0.z-20';
@@ -245,7 +247,11 @@ export function applyPageLayout(
     divider.style.order = String(order);
   };
 
-  const visibleBlocks = config.blocks.filter((block) => block.visible);
+  const blocks = config.blocks.map((block) => ({
+    ...block,
+    visible: block.visible && isBlockAvailable(block.id, config.token),
+  }));
+  const visibleBlocks = blocks.filter((block) => block.visible);
   const tabs =
     config.content === 'tabs'
       ? CONTENT_TABS.filter((tab) =>
@@ -264,10 +270,17 @@ export function applyPageLayout(
     ? visibleBlocks.filter((block) => POSITION_BLOCKS.includes(block.id))
     : [];
   arrangePositionsList(scroller, listedBlocks, tabs.length > 0);
+  // The Social tab already names the feed.
+  const socialHeading = scroller.querySelector<HTMLElement>(
+    `#${SOCIAL_HEADING_ID}`,
+  );
+  if (socialHeading) {
+    socialHeading.style.display = tabs.length > 0 ? 'none' : '';
+  }
 
   let previous: BlockId | undefined;
   let firstInTab = true;
-  config.blocks.forEach(({ id, visible }, index) => {
+  blocks.forEach(({ id, visible }, index) => {
     let elements = blockElements(scroller, id);
     if (positionsList && POSITION_BLOCKS.includes(id)) {
       // The list takes the place of the first position block that is on.

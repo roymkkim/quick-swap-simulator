@@ -66,6 +66,8 @@ export function rollText(
   text: string,
   direction: RollDirection,
   align: 'start' | 'end' = 'start',
+  /** A price that keeps ticking rolls its digits together, and sooner. */
+  isTicking = false,
 ) {
   running.get(element)?.finish();
   const previous = element.textContent ?? '';
@@ -122,8 +124,8 @@ export function rollText(
     column.append(holder, reel);
 
     const timing = {
-      duration: 560,
-      delay: index * 24,
+      duration: isTicking ? 420 : 560,
+      delay: isTicking ? 0 : index * 24,
       easing: ROLL,
       fill: 'both',
     } as const;

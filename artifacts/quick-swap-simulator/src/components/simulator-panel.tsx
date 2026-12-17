@@ -14,6 +14,7 @@ import {
   CONTENT_TABS,
   PAGE_PRESETS,
   POSITION_BLOCKS,
+  isBlockAvailable,
   layoutToSearch,
   sameBlocks,
   supportsHeaderDetail,
@@ -26,6 +27,7 @@ import {
   type PriceReadout,
   type SheetLayout,
 } from '@/layout-config';
+import type { TokenId } from '@/tokens';
 import { cn } from '@/lib/utils';
 
 const FOCUS =
@@ -44,6 +46,7 @@ export type Screen = 'sheet' | 'page' | 'keep';
 interface SimulatorPanelProps {
   config: LayoutConfig;
   onChange: (patch: Partial<LayoutConfig>, screen: Screen) => void;
+  onTokenChange: (token: TokenId) => void;
   onReveal: (id: BlockId) => void;
   onReset: () => void;
   sheetOpen: boolean;
@@ -57,6 +60,7 @@ interface SimulatorPanelProps {
 export function SimulatorPanel({
   config,
   onChange,
+  onTokenChange,
   onReveal,
   onReset,
   sheetOpen,
@@ -66,7 +70,10 @@ export function SimulatorPanel({
   onClose,
   docked,
 }: SimulatorPanelProps) {
-  const isDefault = layoutToSearch(config).size === 0;
+  const changes = layoutToSearch(config);
+  // The token is what is being tested, so Reset keeps it.
+  changes.delete('token');
+  const isDefault = changes.size === 0;
   const inlineQuote = supportsInlineQuote(config.sheet);
 
   return (
@@ -92,6 +99,20 @@ export function SimulatorPanel({
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div className="flex flex-col gap-5 border-t border-white/10 px-5 pb-5 pt-4">
+          <Segmented
+            label="Token"
+            hint={
+              config.token === 'moonboy'
+                ? 'The live price, trades and posts are simulated.'
+                : undefined
+            }
+            value={config.token}
+            options={[
+              ['eth', 'Ethereum'],
+              ['moonboy', 'MoonBoy'],
+            ]}
+            onChange={onTokenChange}
+          />
           <Segmented
             label="Appearance"
             value={config.theme}
@@ -168,7 +189,10 @@ export function SimulatorPanel({
             onChange={(positions) => {
               onChange({ positions }, 'page');
               const first = config.blocks.find(
-                (block) => block.visible && POSITION_BLOCKS.includes(block.id),
+                (block) =>
+                  block.visible &&
+                  POSITION_BLOCKS.includes(block.id) &&
+                  isBlockAvailable(block.id, config.token),
               );
               if (first) onReveal(first.id);
             }}
@@ -279,6 +303,7 @@ export function SimulatorPanel({
           </div>
           <SectionOrder
             blocks={config.blocks}
+            token={config.token}
             tabbed={config.content === 'tabs'}
             onChange={(blocks) => onChange({ blocks }, 'page')}
             onReveal={onReveal}
@@ -765,25 +790,31 @@ const FOOTER_OPTIONS: {
 
 function SectionOrder({
   blocks,
+  token,
   tabbed,
   onChange,
   onReveal,
 }: {
   blocks: Block[];
+  token: TokenId;
   /** Sections then move within their tab only. */
   tabbed: boolean;
   onChange: (blocks: Block[]) => void;
   onReveal: (id: BlockId) => void;
 }) {
+  const available = blocks.filter((block) => isBlockAvailable(block.id, token));
   const groups: { label?: string; items: Block[] }[] = tabbed
     ? [
-        { label: 'Above the tabs', items: blocks.filter((b) => !tabOf(b.id)) },
+        {
+          label: 'Above the tabs',
+          items: available.filter((b) => !tabOf(b.id)),
+        },
         ...CONTENT_TABS.map((tab) => ({
           label: `${tab.label} tab`,
-          items: blocks.filter((b) => tabOf(b.id) === tab.id),
-        })),
+          items: available.filter((b) => tabOf(b.id) === tab.id),
+        })).filter(({ items }) => items.length > 0),
       ]
-    : [{ items: blocks }];
+    : [{ items: available }];
 
   /** Puts one group in a new order without moving the other groups. */
   const reorder = (ids: BlockId[]) => {

@@ -22,12 +22,13 @@ import {
   type SheetCommand,
 } from '@/frame-layout';
 import {
-  DEFAULT_LAYOUT,
+  defaultLayoutFor,
   layoutFromSearch,
   layoutToSearch,
   type BlockId,
   type LayoutConfig,
 } from '@/layout-config';
+import { frameNameFor, type TokenId } from '@/tokens';
 import { waitForTradingViewChart } from '@/trading-view-chart';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -83,6 +84,9 @@ function SimulatorPage() {
     layoutFromSearch(window.location.search),
   );
   const configRef = useRef(config);
+  const contentByTokenRef = useRef<
+    Partial<Record<TokenId, LayoutConfig['content']>>
+  >({});
   const [pageReady, setPageReady] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetCommand, setSheetCommand] = useState<SheetCommand>({
@@ -124,6 +128,19 @@ function SimulatorPage() {
     setConfig((current) => ({ ...current, ...patch }));
     // Keep the phone on the screen that the setting changes.
     if (docked && screen !== 'keep') showSheet(screen === 'sheet');
+  };
+
+  // Reloads the phone, because the whole page belongs to the token.
+  const changeToken = (token: TokenId) => {
+    if (token === config.token) return;
+    contentByTokenRef.current[config.token] = config.content;
+    setConfig((current) => ({
+      ...current,
+      token,
+      content:
+        contentByTokenRef.current[token] ?? defaultLayoutFor(token).content,
+    }));
+    refreshSimulator();
   };
 
   const revealSection = (id: BlockId) => {
@@ -306,9 +323,10 @@ function SimulatorPage() {
     <SimulatorPanel
       config={config}
       onChange={changeLayout}
+      onTokenChange={changeToken}
       onReveal={revealSection}
       onReset={() => {
-        setConfig(DEFAULT_LAYOUT);
+        setConfig(defaultLayoutFor(config.token));
         showSheet(false);
       }}
       sheetOpen={sheetOpen}
@@ -368,6 +386,7 @@ function SimulatorPage() {
             ) : (
               <iframe
                 key={frameKey}
+                name={frameNameFor(config.token)}
                 ref={frameRef}
                 src={iframeSrc}
                 title="Quick Swap Simulator"
