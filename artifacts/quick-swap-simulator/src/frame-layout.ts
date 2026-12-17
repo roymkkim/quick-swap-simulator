@@ -1,6 +1,9 @@
 import {
   CONTENT_TABS,
   LAYOUT_BLOCK_ATTRIBUTE,
+  POSITIONS_LIST_ID,
+  POSITION_BLOCKS,
+  POSITION_ROW_ATTRIBUTE,
   tabOf,
   toPrototypeProps,
   type BlockId,
@@ -56,6 +59,29 @@ function blockElements(scroller: HTMLElement, id: BlockId) {
     (child): child is HTMLElement =>
       child.getAttribute(LAYOUT_BLOCK_ATTRIBUTE) === id,
   );
+}
+
+/** Orders and filters the rows of the single positions list. */
+function arrangePositionsList(
+  scroller: HTMLElement,
+  blocks: LayoutConfig['blocks'],
+  isTabbed: boolean,
+) {
+  const list = scroller.querySelector<HTMLElement>(`#${POSITIONS_LIST_ID}`);
+  if (!list) return;
+  list.style.display = 'none';
+  // The Positions tab already names the list.
+  const heading = list.firstElementChild as HTMLElement;
+  heading.style.display = isTabbed ? 'none' : '';
+  list
+    .querySelectorAll<HTMLElement>(`[${POSITION_ROW_ATTRIBUTE}]`)
+    .forEach((row) => {
+      const index = blocks.findIndex(
+        (block) => block.id === row.getAttribute(POSITION_ROW_ATTRIBUTE),
+      );
+      row.style.display = index < 0 ? 'none' : 'flex';
+      row.style.order = String(index + 1);
+    });
 }
 
 /**
@@ -229,10 +255,26 @@ export function applyPageLayout(
   const activeTab = tabBar?.dataset.activeTab;
   if (tabBar) tabBar.style.order = String(TAB_BAR_ORDER);
 
+  const positionsList =
+    config.positions === 'list'
+      ? scroller.querySelector<HTMLElement>(`#${POSITIONS_LIST_ID}`)
+      : null;
+  const listedBlocks = positionsList
+    ? visibleBlocks.filter((block) => POSITION_BLOCKS.includes(block.id))
+    : [];
+  arrangePositionsList(scroller, listedBlocks, tabs.length > 0);
+
   let previous: BlockId | undefined;
   let firstInTab = true;
   config.blocks.forEach(({ id, visible }, index) => {
-    const elements = blockElements(scroller, id);
+    let elements = blockElements(scroller, id);
+    if (positionsList && POSITION_BLOCKS.includes(id)) {
+      // The list takes the place of the first position block that is on.
+      elements.forEach((element) => {
+        element.style.display = 'none';
+      });
+      elements = listedBlocks[0]?.id === id ? [positionsList] : [];
+    }
     const tab = tabs.length > 0 ? tabOf(id) : undefined;
     const shown = visible && (!tab || tab === activeTab);
     const order = (index + 1) * 10 + (tab ? TAB_BAR_ORDER : 0);
@@ -240,7 +282,8 @@ export function applyPageLayout(
       UNDIVIDED.includes(id) &&
       (tabs.length > 0 || !previous || UNDIVIDED.includes(previous));
     elements.forEach((element, elementIndex) => {
-      element.style.display = shown ? '' : 'none';
+      const display = element === positionsList ? 'flex' : '';
+      element.style.display = shown ? display : 'none';
       element.style.order = String(order + 1 + elementIndex);
       // A divider already brings its own space below.
       if (elementIndex === 0) element.style.marginTop = stacked ? '16px' : '0';
@@ -385,7 +428,11 @@ export function revealBlock(frame: HTMLIFrameElement, id: BlockId) {
       .find((button) => button.textContent === label)
       ?.click();
   }
-  const block = scroller && blockElements(scroller, id)[0];
+  let block: HTMLElement | null | undefined =
+    scroller && blockElements(scroller, id)[0];
+  if (block?.style.display === 'none' && POSITION_BLOCKS.includes(id)) {
+    block = scroller?.querySelector<HTMLElement>(`#${POSITIONS_LIST_ID}`);
+  }
   if (!scroller || !block) return;
   const top =
     block.getBoundingClientRect().top - scroller.getBoundingClientRect().top;

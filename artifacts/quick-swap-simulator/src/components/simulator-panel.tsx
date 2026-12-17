@@ -13,6 +13,7 @@ import {
   BLOCK_LABELS,
   CONTENT_TABS,
   PAGE_PRESETS,
+  POSITION_BLOCKS,
   layoutToSearch,
   sameBlocks,
   supportsHeaderDetail,
@@ -103,7 +104,7 @@ export function SimulatorPanel({
             label="Header"
             value={config.header}
             options={[
-              ['demo', 'Demo header'],
+              ['demo', 'Token Details'],
               ['condensed', 'Condensed'],
             ]}
             onChange={(header) => onChange({ header }, 'page')}
@@ -145,6 +146,21 @@ export function SimulatorPanel({
               ['tabs', 'Tabs'],
             ]}
             onChange={(content) => onChange({ content }, 'page')}
+          />
+          <Segmented
+            label="Positions"
+            value={config.positions}
+            options={[
+              ['sections', 'Sections'],
+              ['list', 'One list'],
+            ]}
+            onChange={(positions) => {
+              onChange({ positions }, 'page');
+              const first = config.blocks.find(
+                (block) => block.visible && POSITION_BLOCKS.includes(block.id),
+              );
+              if (first) onReveal(first.id);
+            }}
           />
         </div>
 

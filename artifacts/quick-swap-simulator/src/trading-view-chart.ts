@@ -2,6 +2,8 @@ import {
   CHART_HEIGHTS,
   LAYOUT_BLOCK_ATTRIBUTE,
   MARKET_CAP,
+  POSITIONS_LIST_ID,
+  POSITION_ROW_ATTRIBUTE,
   VOLUME_24H,
   type BlockId,
   type ChartHeight,
@@ -405,6 +407,7 @@ export function installTradingViewChart(
     justifyContent: 'center',
     width: '20px',
     height: '20px',
+    marginLeft: '-2px',
     padding: '0',
     border: '0',
     borderRadius: '8px',
@@ -412,7 +415,7 @@ export function installTradingViewChart(
     color: COLOR.textAlt,
     cursor: 'pointer',
   });
-  copyButton.append(makeMaterialIcon('content_copy', 16, COLOR.textAlt));
+  copyButton.append(makeMaterialIcon('content_copy', 12, COLOR.textAlt));
   addressRow.append(copyButton);
   condensedCopy.append(addressRow);
   condensedHeader.append(condensedCopy);
@@ -554,6 +557,23 @@ export function installTradingViewChart(
     });
     return badge;
   };
+  const makeNetworkBadge = () => {
+    const badge = frameDocument.createElement('img');
+    badge.src = new URL(
+      `${import.meta.env.BASE_URL}eth-network.png`,
+      frameDocument.baseURI,
+    ).href;
+    badge.alt = '';
+    badge.draggable = false;
+    Object.assign(badge.style, {
+      width: '20px',
+      height: '20px',
+      flex: '0 0 20px',
+      marginRight: '8px',
+      borderRadius: '6px',
+    });
+    return badge;
+  };
   const makePositionRow = ({
     title,
     subtitle,
@@ -561,6 +581,7 @@ export function installTradingViewChart(
     badgeVariant,
     amount,
     change,
+    showNetwork = false,
   }: {
     title: string;
     subtitle: string;
@@ -568,6 +589,8 @@ export function installTradingViewChart(
     badgeVariant?: 'success' | 'neutral';
     amount: string;
     change: string;
+    /** Puts a small network badge by the title, in place of the token icon. */
+    showNetwork?: boolean;
   }) => {
     const row = frameDocument.createElement('div');
     Object.assign(row.style, {
@@ -586,7 +609,7 @@ export function installTradingViewChart(
       minWidth: '0',
       gap: '12px',
     });
-    const icon = makeEthereumIcon();
+    const icon = showNetwork ? null : makeEthereumIcon();
     if (icon) left.append(icon);
 
     const copy = frameDocument.createElement('div');
@@ -606,6 +629,7 @@ export function installTradingViewChart(
       textOverflow: 'ellipsis',
       whiteSpace: 'nowrap',
     });
+    if (showNetwork) titleRow.append(makeNetworkBadge());
     titleRow.append(titleElement);
     if (badge) titleRow.append(makeBadge(badge, badgeVariant));
     copy.append(titleRow);
@@ -638,6 +662,30 @@ export function installTradingViewChart(
         lineHeight: '22px',
       }),
     );
+    if (showNetwork) {
+      // Pairs the text line by line, so a wide change never squeezes the title.
+      const makeLine = (start: Node, end: Node) => {
+        const line = frameDocument.createElement('div');
+        Object.assign(line.style, {
+          display: 'flex',
+          justifyContent: 'space-between',
+          gap: '16px',
+        });
+        line.append(start, end);
+        return line;
+      };
+      Object.assign(row.style, {
+        flexDirection: 'column',
+        alignItems: 'stretch',
+        justifyContent: 'flex-start',
+        gap: '0',
+      });
+      row.append(
+        makeLine(titleRow, right.childNodes[0]),
+        makeLine(copy.childNodes[0], right.childNodes[0]),
+      );
+      return row;
+    }
     row.append(left, right);
     return row;
   };
@@ -850,7 +898,8 @@ export function installTradingViewChart(
       color: COLOR.textAlt,
     });
     metadataRow.append(
-      makeMaterialIcon('auto_awesome', 18, COLOR.text),
+      // Icons beside 14px text are drawn about as tall as its capitals.
+      makeMaterialIcon('auto_awesome', 12, COLOR.text),
       makeText('AI generated • 1h ago', {
         color: COLOR.textAlt,
         fontSize: '14px',
@@ -874,7 +923,7 @@ export function installTradingViewChart(
       color: COLOR.textAlt,
       cursor: 'pointer',
     });
-    infoButton.append(makeMaterialIcon('info_outline', 16, COLOR.textAlt));
+    infoButton.append(makeMaterialIcon('info_outline', 14, COLOR.textAlt));
     metadataRow.append(infoButton);
     banner.append(metadataRow);
 
@@ -2114,6 +2163,59 @@ export function installTradingViewChart(
       earningsActions.append(button);
     });
     earningsSection.append(earningsActions);
+
+    // The single-list alternative to the three sections. The layout code shows
+    // one or the other, and matches the rows to the sections' order.
+    const positionsList = frameDocument.createElement('div');
+    positionsList.id = POSITIONS_LIST_ID;
+    positionsList.className = 'px-4';
+    Object.assign(positionsList.style, {
+      display: 'none',
+      flexDirection: 'column',
+      gap: '24px',
+    });
+    positionsList.append(
+      makeText('Positions', {
+        color: COLOR.text,
+        fontSize: '20px',
+        fontWeight: '500',
+        lineHeight: '24px',
+      }),
+    );
+    const listRows = [
+      {
+        block: 'position',
+        title: 'On Ethereum',
+        subtitle: '0.4424 ETH',
+        amount: '$10,001.11',
+        change: '+1.31%',
+      },
+      {
+        block: 'perps',
+        title: 'Perps on Ethereum',
+        subtitle: '$297.4M',
+        badge: '20x',
+        badgeVariant: 'neutral',
+        amount: '$123.45',
+        change: '+12.90%',
+      },
+      {
+        block: 'earnings',
+        title: 'Earning on Ethereum',
+        subtitle: '0.37 ETH',
+        badge: '2.2% APR',
+        amount: '$12.12',
+        change: '+$9.63 (+12.9%)',
+      },
+    ] as const;
+    listRows.forEach(({ block, ...content }) => {
+      const row = makePositionRow({ ...content, showNetwork: true });
+      row.setAttribute(POSITION_ROW_ATTRIBUTE, block);
+      row.style.marginTop = '0';
+      positionsList.append(row);
+    });
+    securitySection.parentNode.insertBefore(positionsList, securitySection);
+    addedPositionNodes.push(positionsList);
 
     const perpsDivider = makeDivider();
     const earningsDivider = makeDivider();

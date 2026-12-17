@@ -10,6 +10,8 @@ export type PriceReadout = 'price' | 'switch' | 'side';
 export type TimeRangeColor = 'green' | 'muted';
 /** Full stacks every section; tabs groups those below the chart. */
 export type ContentLayout = 'full' | 'tabs';
+/** sections: a heading per position. list: one list, labeled by network. */
+export type PositionsLayout = 'sections' | 'list';
 export type ChartHeight = 'short' | 'standard' | 'tall';
 export type FooterLayout = 'full' | 'swap-buy' | 'buy-flash' | 'buy';
 export type SheetLayout =
@@ -44,6 +46,7 @@ export interface LayoutConfig {
   price: PriceReadout;
   timeRange: TimeRangeColor;
   content: ContentLayout;
+  positions: PositionsLayout;
   chartHeight: ChartHeight;
   footer: FooterLayout;
   blocks: Block[];
@@ -78,13 +81,18 @@ export const BLOCK_LABELS: Record<BlockId, string> = {
   activity: 'Activity',
 };
 
+/** The blocks that the single positions list stands in for. */
+export const POSITION_BLOCKS: BlockId[] = ['position', 'perps', 'earnings'];
+export const POSITIONS_LIST_ID = 'layout-positions-list';
+export const POSITION_ROW_ATTRIBUTE = 'data-position-row';
+
 export type TabId = 'positions' | 'info' | 'activity';
 
 export const CONTENT_TABS: { id: TabId; label: string; blocks: BlockId[] }[] = [
   {
     id: 'positions',
     label: 'Positions',
-    blocks: ['position', 'perps', 'earnings'],
+    blocks: POSITION_BLOCKS,
   },
   { id: 'info', label: 'Info', blocks: ['security', 'stats', 'about'] },
   { id: 'activity', label: 'Activity', blocks: ['activity'] },
@@ -120,6 +128,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
   price: 'price',
   timeRange: 'green',
   content: 'full',
+  positions: 'sections',
   chartHeight: 'standard',
   footer: 'full',
   blocks: blocksFrom(BLOCK_IDS),
@@ -210,6 +219,7 @@ const CHOICES = {
   price: ['price', 'switch', 'side'],
   timeRange: ['green', 'muted'],
   content: ['full', 'tabs'],
+  positions: ['sections', 'list'],
   chartHeight: ['short', 'standard', 'tall'],
   footer: ['full', 'swap-buy', 'buy-flash', 'buy'],
 } as const satisfies Partial<Record<keyof LayoutConfig, readonly string[]>>;
