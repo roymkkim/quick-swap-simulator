@@ -104,8 +104,8 @@ export function SimulatorPanel({
             label="Icons"
             value={config.icons}
             options={[
-              ['phosphor', 'Phosphor'],
               ['material', 'Material'],
+              ['phosphor', 'Phosphor'],
             ]}
             onChange={(icons) => onChange({ icons }, 'keep')}
           />

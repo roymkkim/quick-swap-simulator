@@ -1,5 +1,5 @@
 export type Theme = 'dark' | 'light';
-export type IconSet = 'phosphor' | 'material';
+export type IconSet = 'material' | 'phosphor';
 export type HeaderMode = 'demo' | 'condensed';
 /** How content meets the fixed header and footer while scrolling. */
 export type EdgeStyle = 'solid' | 'scrim';
@@ -125,7 +125,7 @@ export const DEFAULT_LAYOUT: LayoutConfig = {
   sheetHeaderDetail: false,
   subpageHeader: 'standard',
   theme: 'dark',
-  icons: 'phosphor',
+  icons: 'material',
   header: 'demo',
   edges: 'solid',
   price: 'price',
@@ -217,7 +217,7 @@ const CHOICES = {
   quote: ['page', 'inline'],
   subpageHeader: ['standard', 'compact'],
   theme: ['dark', 'light'],
-  icons: ['phosphor', 'material'],
+  icons: ['material', 'phosphor'],
   header: ['demo', 'condensed'],
   edges: ['solid', 'scrim'],
   price: ['price', 'switch', 'side'],

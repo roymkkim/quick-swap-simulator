@@ -2422,7 +2422,6 @@ export function installTradingViewChart(
     height: '32px',
     borderRadius: '999px',
     background: COLOR.section,
-    transition: 'transform 200ms ease',
   });
   switchButton.append(makeMaterialIcon('swap_horiz', 16, COLOR.textMuted));
   headerPrice?.replaceChildren(headerValue, switchButton);
@@ -2495,7 +2494,6 @@ export function installTradingViewChart(
       headerPrice.style.gap = '8px';
     }
     switchButton.style.display = isSwitch ? 'flex' : 'none';
-    switchButton.style.transform = showsCap ? 'rotate(180deg)' : 'none';
     switchButton.setAttribute(
       'aria-label',
       showsCap ? 'Show price' : 'Show market cap',
