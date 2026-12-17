@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { Reorder, useDragControls } from 'framer-motion';
 import {
-  Check,
+  ChevronDown,
+  ChevronRight,
   ExternalLink,
   GripVertical,
-  Link2,
   PanelRightClose,
   RefreshCw,
   X,
@@ -24,7 +24,6 @@ import {
   type BlockId,
   type FooterLayout,
   type LayoutConfig,
-  type PriceReadout,
   type SheetLayout,
 } from '@/layout-config';
 import type { TokenId } from '@/tokens';
@@ -32,13 +31,6 @@ import { cn } from '@/lib/utils';
 
 const FOCUS =
   'focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70';
-
-const PRICE_HINTS: Record<PriceReadout, string | undefined> = {
-  price: undefined,
-  switch: 'Tap the arrows on the phone to switch to market cap.',
-  side: 'Tap market cap on the phone to show 24h volume.',
-  inline: undefined,
-};
 
 /** Which screen a setting affects, so the phone can show it. */
 export type Screen = 'sheet' | 'page' | 'keep';
@@ -77,43 +69,46 @@ export function SimulatorPanel({
   const inlineQuote = supportsInlineQuote(config.sheet);
 
   return (
-    <div className="simulator-panel flex h-full min-h-0 flex-col bg-[#18181B] text-white">
-      <div className="flex shrink-0 items-center justify-between py-3 pl-5 pr-3">
-        <h1 className="text-[15px] font-semibold">Simulator</h1>
-        <div className="flex items-center gap-1">
+    <div
+      className={cn(
+        'simulator-panel flex h-full min-h-0 flex-col border-white/10 bg-[#0a0a0a] text-white',
+        docked
+          ? 'border-l'
+          : 'rounded-t-2xl border-t sm:rounded-none sm:border-l',
+      )}
+    >
+      <div className="flex shrink-0 items-center justify-between pb-2 pl-6 pr-4 pt-4">
+        <h1 className="text-[13px] font-semibold">Simulator</h1>
+        <div className="flex items-center">
           <IconButton label="Restart" onClick={onRestart}>
-            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
           </IconButton>
           <IconButton label="Open in new tab" onClick={onOpenExternal}>
-            <ExternalLink className="h-4 w-4" aria-hidden="true" />
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
           </IconButton>
           <IconButton label="Hide panel" onClick={onClose}>
             {docked ? (
-              <PanelRightClose className="h-4 w-4" aria-hidden="true" />
+              <PanelRightClose className="h-3.5 w-3.5" aria-hidden="true" />
             ) : (
-              <X className="h-4 w-4" aria-hidden="true" />
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
             )}
           </IconButton>
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        <div className="flex flex-col gap-5 border-t border-white/10 px-5 pb-5 pt-4">
-          <Segmented
-            label="Token"
-            hint={
-              config.token === 'moonboy'
-                ? 'The live price, trades and posts are simulated.'
-                : undefined
-            }
-            value={config.token}
-            options={[
-              ['eth', 'Ethereum'],
-              ['moonboy', 'MoonBoy'],
-            ]}
-            onChange={onTokenChange}
-          />
-          <Segmented
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-6">
+        <Choice
+          label="Token"
+          value={config.token}
+          options={[
+            ['eth', 'Ethereum'],
+            ['moonboy', 'MoonBoy'],
+          ]}
+          onChange={onTokenChange}
+        />
+
+        <div className="mt-4">
+          <Choice
             label="Appearance"
             value={config.theme}
             options={[
@@ -122,7 +117,7 @@ export function SimulatorPanel({
             ]}
             onChange={(theme) => onChange({ theme }, 'keep')}
           />
-          <Segmented
+          <Choice
             label="Icons"
             value={config.icons}
             options={[
@@ -131,7 +126,7 @@ export function SimulatorPanel({
             ]}
             onChange={(icons) => onChange({ icons }, 'keep')}
           />
-          <Segmented
+          <Choice
             label="Header"
             value={config.header}
             options={[
@@ -140,8 +135,9 @@ export function SimulatorPanel({
             ]}
             onChange={(header) => onChange({ header }, 'page')}
           />
-          <Segmented
-            label="Header and footer edges"
+          <Choice
+            label="Edges"
+            description="Header and footer edges"
             value={config.edges}
             options={[
               ['solid', 'Solid'],
@@ -149,9 +145,8 @@ export function SimulatorPanel({
             ]}
             onChange={(edges) => onChange({ edges }, 'page')}
           />
-          <Segmented
+          <Menu
             label="Price"
-            hint={PRICE_HINTS[config.price]}
             value={config.price}
             options={[
               ['price', 'Price only'],
@@ -161,8 +156,20 @@ export function SimulatorPanel({
             ]}
             onChange={(price) => onChange({ price }, 'page')}
           />
-          <Segmented
-            label="Time range buttons"
+          <Choice
+            label="Chart"
+            description="Chart height"
+            value={config.chartHeight}
+            options={[
+              ['short', 'Short'],
+              ['standard', 'Standard'],
+              ['tall', 'Tall'],
+            ]}
+            onChange={(chartHeight) => onChange({ chartHeight }, 'page')}
+          />
+          <Choice
+            label="Time range"
+            description="Time range buttons"
             value={config.timeRange}
             options={[
               ['green', 'Green'],
@@ -170,8 +177,9 @@ export function SimulatorPanel({
             ]}
             onChange={(timeRange) => onChange({ timeRange }, 'page')}
           />
-          <Segmented
-            label="Content below the chart"
+          <Choice
+            label="Content"
+            description="Content below the chart"
             value={config.content}
             options={[
               ['full', 'Full'],
@@ -179,7 +187,7 @@ export function SimulatorPanel({
             ]}
             onChange={(content) => onChange({ content }, 'page')}
           />
-          <Segmented
+          <Choice
             label="Positions"
             value={config.positions}
             options={[
@@ -197,50 +205,51 @@ export function SimulatorPanel({
               if (first) onReveal(first.id);
             }}
           />
+          <Menu
+            label="Footer"
+            description="Footer buttons"
+            value={config.footer}
+            options={FOOTER_OPTIONS}
+            onChange={(footer) => onChange({ footer }, 'page')}
+          />
+          <Toggle
+            label="Animate flash button"
+            checked={config.animateFlash}
+            onChange={(animateFlash) => onChange({ animateFlash }, 'page')}
+          />
         </div>
 
-        <Section
-          title="Swap sheet"
-          action={
-            <button
-              type="button"
-              onClick={() => onSheetOpenChange(!sheetOpen)}
-              className={cn(
-                'h-8 rounded-lg bg-white/10 px-3 text-xs font-semibold transition-colors hover:bg-white/15',
-                FOCUS,
-              )}
-            >
-              {sheetOpen ? 'Close sheet' : 'Open sheet'}
-            </button>
-          }
-        >
-          <ThumbnailChoice
+        <Group title="Swap sheet">
+          <Choice
+            label="Sheet"
+            description="Swap sheet on the phone"
+            value={sheetOpen ? 'open' : 'closed'}
+            options={[
+              ['closed', 'Closed'],
+              ['open', 'Open'],
+            ]}
+            onChange={(state) => onSheetOpenChange(state === 'open')}
+          />
+          <Menu
             label="Amount entry"
-            columns="grid-cols-3"
             value={config.sheet}
             options={SHEET_OPTIONS}
             onChange={(sheet) => onChange({ sheet }, 'sheet')}
-            hint={
-              config.sheet.startsWith('slider')
-                ? undefined
-                : 'Tap the amount on the phone to open the keypad.'
-            }
           />
-          <Segmented
+          {/* The slider layout always opens a page. */}
+          <Choice
             label="Quote details"
-            hint={
-              inlineQuote ? undefined : 'The slider layout always opens a page.'
-            }
             disabled={!inlineQuote}
             value={inlineQuote ? config.quote : 'page'}
             options={[
-              ['page', 'Separate page'],
+              ['page', 'Page'],
               ['inline', 'Inline'],
             ]}
             onChange={(quote) => onChange({ quote }, 'sheet')}
           />
-          <Segmented
-            label="Quote and payment page header"
+          <Choice
+            label="Page header"
+            description="Quote and payment page header"
             value={config.subpageHeader}
             options={[
               ['standard', 'Standard'],
@@ -248,59 +257,33 @@ export function SimulatorPanel({
             ]}
             onChange={(subpageHeader) => onChange({ subpageHeader }, 'sheet')}
           />
-          <div className="-my-1">
-            <Toggle
-              label="Token and rate in header"
-              disabled={!supportsHeaderDetail(config.sheet)}
-              checked={
-                supportsHeaderDetail(config.sheet) && config.sheetHeaderDetail
-              }
-              onChange={(sheetHeaderDetail) =>
-                onChange({ sheetHeaderDetail }, 'sheet')
-              }
-            />
-            <Toggle
-              label="High price impact"
-              checked={config.highPriceImpact}
-              onChange={(highPriceImpact) =>
-                onChange({ highPriceImpact }, 'sheet')
-              }
-            />
-            <Toggle
-              label="Haptic on every slider step"
-              checked={config.continuousHaptics}
-              onChange={(continuousHaptics) =>
-                onChange({ continuousHaptics }, 'sheet')
-              }
-            />
-          </div>
-        </Section>
+          <Toggle
+            label="Token and rate in header"
+            disabled={!supportsHeaderDetail(config.sheet)}
+            checked={
+              supportsHeaderDetail(config.sheet) && config.sheetHeaderDetail
+            }
+            onChange={(sheetHeaderDetail) =>
+              onChange({ sheetHeaderDetail }, 'sheet')
+            }
+          />
+          <Toggle
+            label="High price impact"
+            checked={config.highPriceImpact}
+            onChange={(highPriceImpact) =>
+              onChange({ highPriceImpact }, 'sheet')
+            }
+          />
+          <Toggle
+            label="Haptic on every slider step"
+            checked={config.continuousHaptics}
+            onChange={(continuousHaptics) =>
+              onChange({ continuousHaptics }, 'sheet')
+            }
+          />
+        </Group>
 
-        <Section title="Token page">
-          <Segmented
-            label="Chart height"
-            value={config.chartHeight}
-            options={[
-              ['short', 'Short'],
-              ['standard', 'Standard'],
-              ['tall', 'Tall'],
-            ]}
-            onChange={(chartHeight) => onChange({ chartHeight }, 'page')}
-          />
-          <ThumbnailChoice
-            label="Footer buttons"
-            columns="grid-cols-2"
-            value={config.footer}
-            options={FOOTER_OPTIONS}
-            onChange={(footer) => onChange({ footer }, 'page')}
-          />
-          <div className="-my-1">
-            <Toggle
-              label="Animate flash button"
-              checked={config.animateFlash}
-              onChange={(animateFlash) => onChange({ animateFlash }, 'page')}
-            />
-          </div>
+        <Group title="Sections">
           <SectionOrder
             blocks={config.blocks}
             token={config.token}
@@ -308,42 +291,42 @@ export function SimulatorPanel({
             onChange={(blocks) => onChange({ blocks }, 'page')}
             onReveal={onReveal}
           />
-        </Section>
-
-        <p className="border-t border-white/10 px-5 py-4 text-xs text-neutral-400">
-          Charts by{' '}
-          <a
-            href="https://www.tradingview.com/"
-            target="_blank"
-            rel="noreferrer"
-            className={cn(
-              'rounded-sm underline underline-offset-2 hover:text-white',
-              FOCUS,
-            )}
-          >
-            TradingView Lightweight Charts™
-          </a>
-          . Copyright © 2025 TradingView, Inc.
-        </p>
+        </Group>
       </div>
 
-      <div className="flex shrink-0 gap-2 border-t border-white/10 px-5 py-3">
+      <div className="flex shrink-0 items-center justify-between gap-4 px-6 pb-2 pt-3">
         <CopyLinkButton />
         <button
           type="button"
           onClick={onReset}
           disabled={isDefault}
-          className={cn(
-            'h-10 flex-1 rounded-xl bg-white/10 text-[13px] font-semibold transition-colors hover:bg-white/15 disabled:text-white/40 disabled:hover:bg-white/10',
-            FOCUS,
-          )}
+          className={cn(TEXT_BUTTON, 'disabled:opacity-40')}
         >
           Reset
         </button>
       </div>
+      <p className="shrink-0 px-6 pb-4 text-[11px] leading-4 text-[#858585]">
+        {config.token === 'moonboy' &&
+          'Live price, trades and posts are simulated. '}
+        Charts by{' '}
+        <a
+          href="https://www.tradingview.com/"
+          target="_blank"
+          rel="noreferrer"
+          className={cn('rounded-sm underline hover:text-white', FOCUS)}
+        >
+          TradingView Lightweight Charts™
+        </a>
+        . Copyright © 2025 TradingView, Inc.
+      </p>
     </div>
   );
 }
+
+const TEXT_BUTTON = cn(
+  'h-8 rounded-md text-[13px] text-neutral-400 transition-colors enabled:hover:text-white',
+  FOCUS,
+);
 
 function CopyLinkButton() {
   const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
@@ -359,19 +342,7 @@ function CopyLinkButton() {
   };
 
   return (
-    <button
-      type="button"
-      onClick={copy}
-      className={cn(
-        'flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-white text-[13px] font-semibold text-[#131416] transition-colors hover:bg-neutral-200',
-        FOCUS,
-      )}
-    >
-      {status === 'copied' ? (
-        <Check className="h-4 w-4" aria-hidden="true" />
-      ) : (
-        <Link2 className="h-4 w-4" aria-hidden="true" />
-      )}
+    <button type="button" onClick={copy} className={TEXT_BUTTON}>
       <span aria-live="polite">
         {status === 'copied'
           ? 'Link copied'
@@ -399,7 +370,7 @@ function IconButton({
       title={label}
       onClick={onClick}
       className={cn(
-        'flex h-9 w-9 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/10 hover:text-white',
+        'flex h-8 w-8 items-center justify-center rounded-md text-[#858585] transition-colors hover:text-white',
         FOCUS,
       )}
     >
@@ -408,56 +379,68 @@ function IconButton({
   );
 }
 
-function Section({
-  title,
-  action,
-  children,
-}: {
-  title: string;
-  action?: ReactNode;
-  children: ReactNode;
-}) {
+/** Settings that stay folded away until they are needed. */
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
   return (
-    <section className="border-t border-white/10 px-5 pb-6 pt-4">
-      <div className="flex h-8 items-center justify-between">
-        <h2 className="text-[15px] font-semibold">{title}</h2>
-        {action}
-      </div>
-      <div className="mt-3 flex flex-col gap-5">{children}</div>
+    <section className="mt-4">
+      <h2>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className={cn(
+            'flex h-9 w-full items-center justify-between rounded-md text-[13px] font-medium',
+            FOCUS,
+          )}
+        >
+          {title}
+          <ChevronRight
+            className={cn(
+              'h-3.5 w-3.5 text-[#858585] transition-transform',
+              open && 'rotate-90',
+            )}
+            aria-hidden="true"
+          />
+        </button>
+      </h2>
+      {open && children}
     </section>
   );
 }
 
-function FieldLabel({ children }: { children: ReactNode }) {
-  return <p className="text-[13px] text-neutral-400">{children}</p>;
+interface FieldProps<T extends string> {
+  label: string;
+  /** Says more than the short label does, for tooltips and screen readers. */
+  description?: string;
+  value: T;
+  options: [T, string][];
+  onChange: (value: T) => void;
 }
 
-function Segmented<T extends string>({
+/** One line: the label, then every option, with the current one in white. */
+function Choice<T extends string>({
   label,
-  hint,
+  description,
   value,
   options,
   onChange,
   disabled = false,
-}: {
-  label: string;
-  hint?: string;
-  value: T;
-  options: [T, string][];
-  onChange: (value: T) => void;
-  disabled?: boolean;
-}) {
+}: FieldProps<T> & { disabled?: boolean }) {
   return (
-    <div>
-      <FieldLabel>{label}</FieldLabel>
+    <div
+      className={cn(
+        'flex h-9 items-center justify-between gap-3',
+        disabled && 'opacity-40',
+      )}
+    >
+      <span className="text-[13px] text-[#858585]" title={description}>
+        {label}
+      </span>
       <div
         role="group"
-        aria-label={label}
-        className={cn(
-          'mt-2 rounded-xl bg-black/40 p-1',
-          // Four labels do not fit side by side.
-          options.length > 3 ? 'grid grid-cols-2 gap-1' : 'flex',
-        )}
+        aria-label={description ?? label}
+        className="-mr-1.5 flex gap-1"
       >
         {options.map(([option, text]) => (
           <button
@@ -467,10 +450,10 @@ function Segmented<T extends string>({
             disabled={disabled}
             onClick={() => onChange(option)}
             className={cn(
-              'h-8 flex-1 rounded-lg px-2 text-xs font-medium transition-colors disabled:opacity-50',
+              'h-7 rounded-md px-1.5 text-[13px] transition-colors',
               value === option
-                ? 'bg-[#3A3A40] text-white'
-                : 'text-neutral-400 enabled:hover:text-white',
+                ? 'font-medium text-white'
+                : 'text-[#858585] enabled:hover:text-neutral-300',
               FOCUS,
             )}
           >
@@ -478,8 +461,45 @@ function Segmented<T extends string>({
           </button>
         ))}
       </div>
-      {hint && <p className="mt-2 text-xs text-neutral-400">{hint}</p>}
     </div>
+  );
+}
+
+/** One line for settings with too many options to list side by side. */
+function Menu<T extends string>({
+  label,
+  description,
+  value,
+  options,
+  onChange,
+}: FieldProps<T>) {
+  return (
+    <label className="flex h-9 items-center justify-between gap-3">
+      <span className="text-[13px] text-[#858585]" title={description}>
+        {label}
+      </span>
+      <span className="relative -mr-1.5 flex items-center">
+        <select
+          aria-label={description ?? label}
+          value={value}
+          onChange={(event) => onChange(event.target.value as T)}
+          className={cn(
+            'h-7 appearance-none rounded-md bg-transparent pl-1.5 pr-6 text-right text-[13px] font-medium text-white',
+            FOCUS,
+          )}
+        >
+          {options.map(([option, text]) => (
+            <option key={option} value={option} className="bg-[#18181B]">
+              {text}
+            </option>
+          ))}
+        </select>
+        <ChevronDown
+          className="pointer-events-none absolute right-1.5 h-3.5 w-3.5 text-[#858585]"
+          aria-hidden="true"
+        />
+      </span>
+    </label>
   );
 }
 
@@ -510,18 +530,18 @@ function Toggle({
         FOCUS,
       )}
     >
-      {!hideLabel && <span>{label}</span>}
+      {!hideLabel && <span className="text-[#858585]">{label}</span>}
       <span
         aria-hidden="true"
         className={cn(
-          'flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors',
+          'flex h-4 w-7 shrink-0 items-center rounded-full p-0.5 transition-colors',
           checked ? 'bg-white' : 'bg-white/20',
         )}
       >
         <span
           className={cn(
-            'h-4 w-4 rounded-full transition-transform',
-            checked ? 'translate-x-4 bg-[#18181B]' : 'bg-white',
+            'h-3 w-3 rounded-full transition-transform',
+            checked ? 'translate-x-3 bg-[#0a0a0a]' : 'bg-neutral-400',
           )}
         />
       </span>
@@ -529,263 +549,19 @@ function Toggle({
   );
 }
 
-function ThumbnailChoice<T extends string>({
-  label,
-  columns,
-  value,
-  options,
-  onChange,
-  hint,
-}: {
-  label: string;
-  hint?: string;
-  columns: string;
-  value: T;
-  options: { value: T; label: string; drawing: ReactNode }[];
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div>
-      <FieldLabel>{label}</FieldLabel>
-      <div
-        role="group"
-        aria-label={label}
-        className={cn('mt-2 grid items-start gap-x-2 gap-y-3', columns)}
-      >
-        {options.map((option) => {
-          const selected = value === option.value;
-          return (
-            <button
-              key={option.value}
-              type="button"
-              aria-pressed={selected}
-              onClick={() => onChange(option.value)}
-              className={cn('group rounded-xl text-left', FOCUS)}
-            >
-              <span
-                className={cn(
-                  'block overflow-hidden rounded-xl bg-black/40 transition-shadow',
-                  selected
-                    ? 'shadow-[inset_0_0_0_2px_#fff]'
-                    : 'shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)] group-hover:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.35)]',
-                )}
-              >
-                {option.drawing}
-              </span>
-              <span
-                className={cn(
-                  'mt-1.5 block text-xs leading-4',
-                  selected ? 'text-white' : 'text-neutral-400',
-                )}
-              >
-                {option.label}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      {hint && <p className="mt-2 text-xs text-neutral-400">{hint}</p>}
-    </div>
-  );
-}
-
-const INK = '#F4F4F5';
-const DIM = '#63636B';
-
-function SheetDrawing({ children }: { children: ReactNode }) {
-  return (
-    <svg viewBox="0 0 96 84" className="block w-full" aria-hidden="true">
-      <path d="M10 84V16a6 6 0 0 1 6-6h64a6 6 0 0 1 6 6v68Z" fill="#29292E" />
-      {children}
-    </svg>
-  );
-}
-
-function Amount({ size = 14, x = 48, y = 34 }) {
-  return (
-    <text
-      x={x}
-      y={y}
-      fill={INK}
-      fontSize={size}
-      fontWeight="700"
-      textAnchor="middle"
-    >
-      $0
-    </text>
-  );
-}
-
-const Slider = ({ y }: { y: number }) => (
-  <>
-    <rect x="18" y={y} width="60" height="2" rx="1" fill={DIM} />
-    <rect x="18" y={y} width="26" height="2" rx="1" fill={INK} />
-    <circle cx="44" cy={y + 1} r="4" fill={INK} />
-  </>
-);
-
-const Confirm = ({ y = 68 }) => (
-  <rect x="18" y={y} width="60" height="9" rx="3" fill={INK} />
-);
-
-const Presets = ({ y }: { y: number }) => (
-  <>
-    {[0, 1, 2, 3].map((column) => (
-      <rect
-        key={column}
-        x={18 + column * 15.5}
-        y={y}
-        width="13.5"
-        height="8"
-        rx="2.5"
-        fill={DIM}
-      />
-    ))}
-  </>
-);
-
-const Keys = ({ y, rows }: { y: number; rows: number }) => (
-  <>
-    {Array.from({ length: rows * 3 }, (_, index) => (
-      <circle
-        key={index}
-        cx={28 + (index % 3) * 20}
-        cy={y + Math.floor(index / 3) * 8}
-        r="1.6"
-        fill={INK}
-      />
-    ))}
-  </>
-);
-
-const SHEET_OPTIONS: {
-  value: SheetLayout;
-  label: string;
-  drawing: ReactNode;
-}[] = [
-  {
-    value: 'slider',
-    label: 'Slider',
-    drawing: (
-      <SheetDrawing>
-        <Amount />
-        <Slider y={44} />
-        <rect x="18" y="56" width="22" height="3" rx="1.5" fill={DIM} />
-        <rect x="62" y="56" width="16" height="3" rx="1.5" fill={DIM} />
-        <Confirm />
-      </SheetDrawing>
-    ),
-  },
-  {
-    value: 'slider-card',
-    label: 'Slider and quote card',
-    drawing: (
-      <SheetDrawing>
-        <Amount y={29} />
-        <Slider y={36} />
-        <rect x="18" y="47" width="60" height="15" rx="3" fill="#3F3F46" />
-        <rect x="23" y="51" width="24" height="3" rx="1.5" fill={INK} />
-        <rect x="23" y="56" width="34" height="2" rx="1" fill={DIM} />
-        <Confirm />
-      </SheetDrawing>
-    ),
-  },
-  {
-    value: 'keypad',
-    label: 'Keypad',
-    drawing: (
-      <SheetDrawing>
-        <Amount y={31} />
-        <Presets y={39} />
-        <Keys y={56} rows={3} />
-      </SheetDrawing>
-    ),
-  },
-  {
-    value: 'keypad-large',
-    label: 'Keypad, large amount',
-    drawing: (
-      <SheetDrawing>
-        <Amount size={26} y={42} />
-        <Presets y={51} />
-        <Keys y={67} rows={2} />
-      </SheetDrawing>
-    ),
-  },
-  {
-    value: 'row',
-    label: 'Keypad, amount in a row',
-    drawing: (
-      <SheetDrawing>
-        <rect x="18" y="24" width="20" height="3" rx="1.5" fill={DIM} />
-        <Amount x={70} y={30} />
-        <rect x="18" y="38" width="60" height="1" fill={DIM} />
-        <Presets y={45} />
-        <Keys y={61} rows={2} />
-      </SheetDrawing>
-    ),
-  },
+const SHEET_OPTIONS: [SheetLayout, string][] = [
+  ['slider', 'Slider'],
+  ['slider-card', 'Slider and quote card'],
+  ['keypad', 'Keypad'],
+  ['keypad-large', 'Keypad, large amount'],
+  ['row', 'Keypad, amount in a row'],
 ];
 
-function FooterDrawing({
-  buttons,
-}: {
-  buttons: ('outline' | 'filled' | 'round')[];
-}) {
-  const round = buttons.includes('round');
-  const wide = buttons.filter((button) => button !== 'round').length;
-  const gap = 6;
-  const available = 112 - (round ? 18 + gap : 0) - gap * (wide - 1);
-  const width = available / wide;
-  let x = 12;
-  return (
-    <svg viewBox="0 0 136 42" className="block w-full" aria-hidden="true">
-      {buttons.map((button, index) => {
-        const size = button === 'round' ? 18 : width;
-        const left = x;
-        x += size + gap;
-        return (
-          <rect
-            key={index}
-            x={left + 0.5}
-            y="12.5"
-            width={size - 1}
-            height="17"
-            rx={button === 'round' ? 8.5 : 5}
-            fill={button === 'filled' ? INK : 'none'}
-            stroke={INK}
-          />
-        );
-      })}
-    </svg>
-  );
-}
-
-const FOOTER_OPTIONS: {
-  value: FooterLayout;
-  label: string;
-  drawing: ReactNode;
-}[] = [
-  {
-    value: 'full',
-    label: 'Swap, Buy, flash',
-    drawing: <FooterDrawing buttons={['outline', 'filled', 'round']} />,
-  },
-  {
-    value: 'swap-buy',
-    label: 'Swap, Buy',
-    drawing: <FooterDrawing buttons={['outline', 'filled']} />,
-  },
-  {
-    value: 'buy-flash',
-    label: 'Buy, flash',
-    drawing: <FooterDrawing buttons={['filled', 'round']} />,
-  },
-  {
-    value: 'buy',
-    label: 'Buy only',
-    drawing: <FooterDrawing buttons={['filled']} />,
-  },
+const FOOTER_OPTIONS: [FooterLayout, string][] = [
+  ['full', 'Swap, Buy, flash'],
+  ['swap-buy', 'Swap, Buy'],
+  ['buy-flash', 'Buy, flash'],
+  ['buy', 'Buy only'],
 ];
 
 function SectionOrder({
@@ -840,12 +616,11 @@ function SectionOrder({
 
   return (
     <div>
-      <FieldLabel>Sections</FieldLabel>
       {!tabbed && (
         <div
           role="group"
           aria-label="Section presets"
-          className="mt-2 flex flex-wrap gap-1.5"
+          className="-mx-1.5 mb-1 flex gap-1"
         >
           {PAGE_PRESETS.map((preset) => {
             const selected = sameBlocks(preset.blocks, blocks);
@@ -856,10 +631,10 @@ function SectionOrder({
                 aria-pressed={selected}
                 onClick={() => onChange(preset.blocks)}
                 className={cn(
-                  'h-8 rounded-full px-3 text-xs font-medium transition-colors',
+                  'h-7 rounded-md px-1.5 text-[13px] transition-colors',
                   selected
-                    ? 'bg-white text-[#131416]'
-                    : 'bg-white/10 text-neutral-300 hover:bg-white/15 hover:text-white',
+                    ? 'font-medium text-white'
+                    : 'text-[#858585] hover:text-neutral-300',
                   FOCUS,
                 )}
               >
@@ -870,8 +645,8 @@ function SectionOrder({
         </div>
       )}
       {groups.map(({ label, items }) => (
-        <div key={label ?? 'all'} className="mt-3">
-          {label && <p className="text-xs text-neutral-400">{label}</p>}
+        <div key={label ?? 'all'} className={cn(label && 'mt-3 first:mt-1')}>
+          {label && <p className="text-[11px] text-[#858585]">{label}</p>}
           <Reorder.Group
             axis="y"
             values={items.map((block) => block.id)}
@@ -920,7 +695,7 @@ function SectionRow({
       dragListener={false}
       dragControls={dragControls}
       onDragEnd={onDrop}
-      className="relative flex h-10 items-center gap-2 bg-[#18181B]"
+      className="relative flex h-9 items-center gap-1 bg-[#0a0a0a]"
     >
       <button
         type="button"
@@ -932,16 +707,16 @@ function SectionRow({
           onMove(event.key === 'ArrowUp' ? -1 : 1);
         }}
         className={cn(
-          'simulator-grab -ml-2 flex h-8 w-8 touch-none items-center justify-center rounded-lg text-neutral-500 hover:text-white',
+          'simulator-grab -ml-2 flex h-8 w-7 touch-none items-center justify-center rounded-md text-neutral-600 hover:text-white',
           FOCUS,
         )}
       >
-        <GripVertical className="h-4 w-4" aria-hidden="true" />
+        <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
       </button>
       <span
         className={cn(
           'flex-1 select-none text-[13px]',
-          !block.visible && 'text-neutral-500',
+          !block.visible && 'text-neutral-600',
         )}
       >
         {label}
