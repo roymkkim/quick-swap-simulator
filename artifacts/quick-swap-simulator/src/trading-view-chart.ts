@@ -2427,7 +2427,7 @@ export function installTradingViewChart(
   const sideValue = frameDocument.createElement('span');
   Object.assign(sideValue.style, {
     color: COLOR.text,
-    fontSize: '24px',
+    fontSize: '20px',
     lineHeight: '1',
   });
   sideValueRow.append(sideValue);
