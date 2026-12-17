@@ -101,6 +101,15 @@ export function SimulatorPanel({
             onChange={(theme) => onChange({ theme }, 'keep')}
           />
           <Segmented
+            label="Icons"
+            value={config.icons}
+            options={[
+              ['phosphor', 'Phosphor'],
+              ['material', 'Material'],
+            ]}
+            onChange={(icons) => onChange({ icons }, 'keep')}
+          />
+          <Segmented
             label="Header"
             value={config.header}
             options={[

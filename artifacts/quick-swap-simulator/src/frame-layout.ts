@@ -49,6 +49,7 @@ export function sendSheetLayout(
   const props = { ...toPrototypeProps(config), qsSheet: sheet };
   if (frame.contentDocument) {
     frame.contentDocument.documentElement.dataset.theme = config.theme;
+    frame.contentDocument.documentElement.dataset.icons = config.icons;
   }
   frameWindow.__quickSwapLayout = props;
   frameWindow.postMessage({ type: 'quick-swap-layout', config: props }, '*');

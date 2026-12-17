@@ -11,6 +11,7 @@ import {
   type PriceReadout,
   type TimeRangeColor,
 } from '@/layout-config';
+import { PHOSPHOR_PATHS, type IconName } from '@/phosphor-icons';
 import {
   CandlestickSeries,
   ColorType,
@@ -262,10 +263,43 @@ export function installTradingViewChart(
     Object.assign(element.style, styles);
     return element;
   };
+  /** Pairs a Material icon with its Phosphor match; CSS shows one of them. */
+  const pairIcons = (
+    name: IconName,
+    material: HTMLElement | SVGElement,
+    color: string,
+    phosphorSize: number,
+  ) => {
+    const svgNamespace = 'http://www.w3.org/2000/svg';
+    const phosphor = frameDocument.createElementNS(svgNamespace, 'svg');
+    phosphor.setAttribute('viewBox', '0 0 256 256');
+    phosphor.setAttribute('width', `${phosphorSize}`);
+    phosphor.setAttribute('height', `${phosphorSize}`);
+    phosphor.setAttribute('fill', 'currentColor');
+    const path = frameDocument.createElementNS(svgNamespace, 'path');
+    path.setAttribute('d', PHOSPHOR_PATHS[name]);
+    phosphor.append(path);
+    phosphor.classList.add('qs-p');
+    material.classList.add('qs-m');
+
+    const icon = frameDocument.createElement('span');
+    icon.setAttribute('aria-hidden', 'true');
+    Object.assign(icon.style, {
+      display: 'inline-flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      flexShrink: '0',
+      color,
+    });
+    icon.append(material, phosphor);
+    return icon;
+  };
   const makeMaterialIcon = (
-    name: string,
+    name: IconName,
     size: number,
     color: string,
+    /** Phosphor leaves more room in its box, so small icons need more size. */
+    phosphorSize = size,
   ) => {
     const paths: Record<string, string> = {
       auto_awesome:
@@ -284,8 +318,8 @@ export function installTradingViewChart(
         'M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1Zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2Zm0 16H8V7h11v14Z',
       info_outline:
         'M11 17h2v-6h-2v6Zm1-15C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2Zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8ZM11 9h2V7h-2v2Z',
-      swap_vert:
-        'M16 17.01V10h-2v7.01h-3L15 21l4-3.99h-3ZM9 3 5 6.99h3V14h2V6.99h3L9 3Z',
+      swap_horiz:
+        'M6.99 11 3 15l3.99 4v-3H14v-2H6.99v-3ZM21 9l-3.99-4v3H10v2h7.01v3L21 9Z',
       add: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2Z',
       north_east:
         'M9 5v2h6.59L4 18.59 5.41 20 17 8.41V15h2V5H9Z',
@@ -320,14 +354,14 @@ export function installTradingViewChart(
     path.setAttribute('d', paths[name] ?? paths.info_outline);
     path.setAttribute('fill', color);
     icon.append(path);
-    return icon;
+    return pairIcons(name, icon, color, phosphorSize);
   };
   const materialIconLink = frameDocument.createElement('link');
   materialIconLink.rel = 'stylesheet';
   materialIconLink.href =
     'https://fonts.googleapis.com/icon?family=Material+Icons';
   frameDocument.head.append(materialIconLink);
-  const makeFontIcon = (name: string, size: number, color: string) => {
+  const makeFontIcon = (name: IconName, size: number, color: string) => {
     const icon = frameDocument.createElement('span');
     icon.className = 'material-icons';
     icon.setAttribute('aria-hidden', 'true');
@@ -340,12 +374,13 @@ export function installTradingViewChart(
       lineHeight: `${size}px`,
       color,
     });
-    return icon;
+    return pairIcons(name, icon, color, size);
   };
   const condensedAddress = '0x12C7e...q135f';
   const originalTokenHeaderDisplay = tokenHeaderRow?.style.display ?? '';
   const originalTopHeaderCenterDisplay = topHeaderCenter?.style.display ?? '';
   const condensedHeader = frameDocument.createElement('div');
+  condensedHeader.dataset.condensedHeader = '';
   Object.assign(condensedHeader.style, {
     position: 'absolute',
     top: '0',
@@ -422,7 +457,7 @@ export function installTradingViewChart(
     color: COLOR.textAlt,
     cursor: 'pointer',
   });
-  copyButton.append(makeMaterialIcon('content_copy', 12, COLOR.textAlt));
+  copyButton.append(makeMaterialIcon('content_copy', 12, COLOR.textAlt, 14));
   addressRow.append(copyButton);
   condensedCopy.append(addressRow);
   condensedHeader.append(condensedCopy);
@@ -906,7 +941,7 @@ export function installTradingViewChart(
     });
     metadataRow.append(
       // Icons beside 14px text are drawn about as tall as its capitals.
-      makeMaterialIcon('auto_awesome', 12, COLOR.text),
+      makeMaterialIcon('auto_awesome', 12, COLOR.text, 14),
       makeText('AI generated • 1h ago', {
         color: COLOR.textAlt,
         fontSize: '14px',
@@ -1092,6 +1127,8 @@ export function installTradingViewChart(
       backButton.setAttribute('aria-label', 'Back to token details');
       if (headerClone) {
         headerClone.style.background = COLOR.bg;
+        // A subpage has its own title, whichever header the token page uses.
+        headerClone.querySelector('[data-condensed-header]')?.remove();
         const titleNode = makeText(title, {
           color: COLOR.text,
           ...HEADING_SM,
@@ -2075,7 +2112,6 @@ export function installTradingViewChart(
     );
     if (insightsArrow && securityArrowSvg) {
       const clonedArrow = securityArrowSvg.cloneNode(true) as SVGSVGElement;
-      clonedArrow.classList.add('quick-swap-insights-arrow');
       clonedArrow.setAttribute('aria-hidden', 'true');
       clonedArrow.querySelectorAll('path, polyline, line').forEach((node) => {
         const el = node as SVGElement;
@@ -2084,7 +2120,7 @@ export function installTradingViewChart(
         if (stroke && stroke !== 'none') el.setAttribute('stroke', COLOR.textAlt);
         if (fill && fill !== 'none') el.setAttribute('fill', COLOR.textAlt);
       });
-      insightsArrow.replaceWith(clonedArrow);
+      insightsArrow.querySelector('.qs-m')?.replaceWith(clonedArrow);
     }
     actionMenu.parentNode.insertBefore(
       marketInsightsBanner,
@@ -2388,7 +2424,7 @@ export function installTradingViewChart(
     background: COLOR.section,
     transition: 'transform 200ms ease',
   });
-  switchButton.append(makeMaterialIcon('swap_vert', 20, COLOR.text));
+  switchButton.append(makeMaterialIcon('swap_horiz', 20, COLOR.text));
   headerPrice?.replaceChildren(headerValue, switchButton);
 
   const priceChange = headerPrice?.nextElementSibling as HTMLElement | null;
@@ -2720,8 +2756,6 @@ export function installTradingViewChart(
       const action = actions[index];
       if (!action) return;
       const icon = makeMaterialIcon(action.icon, 24, COLOR.text);
-      icon.style.color = COLOR.text;
-      icon.setAttribute('fill', COLOR.text);
       const label = frameDocument.createElement('span');
       label.textContent = action.label;
       Object.assign(label.style, {
@@ -2867,18 +2901,7 @@ export function installTradingViewChart(
   const updateChartModeIcon = () => {
     if (!chartModeButton) return;
 
-    const lineIcon = frameDocument.createElement('span');
-    lineIcon.className = 'material-icons';
-    lineIcon.textContent = 'show_chart';
-    lineIcon.setAttribute('aria-hidden', 'true');
-    Object.assign(lineIcon.style, {
-      display: 'inline-block',
-      width: '20px',
-      height: '20px',
-      color: COLOR.success,
-      fontSize: '20px',
-      lineHeight: '20px',
-    });
+    const lineIcon = makeFontIcon('show_chart', 20, 'currentColor');
 
     // Icon is an action affordance: show the next mode, not the current one.
     if (activeMode === 'line') {
@@ -2954,10 +2977,8 @@ export function installTradingViewChart(
         const src = image.src.replace(from, `%23${next}`);
         if (src !== image.src) image.src = src;
       });
-    const lineIcon =
-      chartModeButton?.querySelector<HTMLElement>('.material-icons');
-    if (lineIcon) {
-      lineIcon.style.color =
+    if (chartModeButton) {
+      chartModeButton.style.color =
         timeRangeColor === 'muted' ? COLOR.textAlt : COLOR.success;
     }
   };
