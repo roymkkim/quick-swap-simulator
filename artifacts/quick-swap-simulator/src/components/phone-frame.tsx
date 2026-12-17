@@ -14,7 +14,7 @@ const SIDE_BUTTONS = [
 ] as const;
 
 /**
- * A 6.3-inch phone with a 402 by 874 point screen. Below the sm breakpoint the
+ * An iPhone 17 Pro size phone: 6.3 inches, with a 402 by 874 point screen. Below the sm breakpoint the
  * frame disappears and the screen fills the viewport, as on a real phone.
  */
 export function PhoneFrame({
@@ -60,7 +60,7 @@ export function PhoneFrame({
             {children}
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute left-1/2 top-[15px] z-20 hidden h-[36px] w-[84px] -translate-x-1/2 items-center justify-end rounded-full bg-black pr-[11px] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)] sm:flex"
+              className="pointer-events-none absolute left-1/2 top-[14px] z-20 hidden h-[37px] w-[126px] -translate-x-1/2 items-center justify-end rounded-full bg-black pr-[12px] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)] sm:flex"
             >
               <span className="h-[12px] w-[12px] rounded-full bg-[radial-gradient(circle_at_40%_40%,#27324a_0%,#0d111b_55%,#05070b_100%)]" />
             </span>
