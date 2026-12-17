@@ -13,6 +13,12 @@ import {
 } from '@/layout-config';
 import { PHOSPHOR_PATHS, type IconName } from '@/phosphor-icons';
 import {
+  rollText,
+  setText,
+  slideIn,
+  type RollDirection,
+} from '@/roll-text';
+import {
   CandlestickSeries,
   ColorType,
   CrosshairMode,
@@ -2339,6 +2345,8 @@ export function installTradingViewChart(
     width: chartInner.clientWidth,
     height: 240,
     layout: {
+      // Credited with a link in the simulator panel, as the license asks.
+      attributionLogo: false,
       background: { type: ColorType.Solid, color: resolveColor(COLOR.bg) },
       textColor: resolveColor(COLOR.textAlt),
       fontFamily: 'Geist, Inter, sans-serif',
@@ -2411,6 +2419,11 @@ export function installTradingViewChart(
     return `$${(value / size).toFixed(1)}${suffix}`;
   };
   const headerValue = frameDocument.createElement('span');
+  Object.assign(headerValue.style, {
+    position: 'relative',
+    display: 'inline-block',
+    whiteSpace: 'nowrap',
+  });
   const switchButton = frameDocument.createElement('button');
   switchButton.type = 'button';
   Object.assign(switchButton.style, {
@@ -2423,7 +2436,15 @@ export function installTradingViewChart(
     borderRadius: '999px',
     background: COLOR.section,
   });
-  switchButton.append(makeMaterialIcon('swap_horiz', 16, COLOR.textAlt));
+  const switchIcon = makeMaterialIcon('swap_horiz', 16, COLOR.textAlt);
+  if (
+    !frameDocument.defaultView?.matchMedia('(prefers-reduced-motion: reduce)')
+      .matches
+  ) {
+    switchIcon.style.transition =
+      'transform 420ms cubic-bezier(0.34, 1.3, 0.64, 1)';
+  }
+  switchButton.append(switchIcon);
   headerPrice?.replaceChildren(headerValue, switchButton);
 
   const priceChange = headerPrice?.nextElementSibling as HTMLElement | null;
@@ -2462,6 +2483,9 @@ export function installTradingViewChart(
   });
   const sideValue = frameDocument.createElement('span');
   Object.assign(sideValue.style, {
+    position: 'relative',
+    display: 'inline-block',
+    whiteSpace: 'nowrap',
     color: COLOR.text,
     fontSize: '20px',
     lineHeight: '1',
@@ -2480,20 +2504,25 @@ export function installTradingViewChart(
   let headerShowsMarketCap = false;
   let sideShowsVolume = false;
   let shownPrice = LIVE_PRICE;
-  const renderPriceReadout = () => {
+  const renderPriceReadout = (roll?: RollDirection) => {
+    const show = (
+      element: HTMLElement,
+      text: string,
+      align?: 'start' | 'end',
+    ) =>
+      roll ? rollText(element, text, roll, align) : setText(element, text);
     // Supply is constant, so market cap follows the price while scrubbing.
     const marketCap = formatCompactUsd(MARKET_CAP * (shownPrice / LIVE_PRICE));
     const isSwitch = priceReadout === 'switch';
     const showsCap = isSwitch && headerShowsMarketCap;
-    headerValue.textContent = showsCap
-      ? marketCap
-      : formatHeaderPrice(shownPrice);
+    show(headerValue, showsCap ? marketCap : formatHeaderPrice(shownPrice));
     if (headerPrice) {
       headerPrice.style.display = isSwitch ? 'flex' : '';
       headerPrice.style.alignItems = 'center';
       headerPrice.style.gap = '8px';
     }
     switchButton.style.display = isSwitch ? 'flex' : 'none';
+    switchIcon.style.transform = showsCap ? 'rotateY(180deg)' : 'rotateY(0)';
     switchButton.setAttribute(
       'aria-label',
       showsCap ? 'Show price' : 'Show market cap',
@@ -2503,18 +2532,25 @@ export function installTradingViewChart(
       priceChange.style.display = showsCap ? 'none' : originalPriceChangeDisplay;
     }
     sideReadout.style.display = priceReadout === 'side' ? 'block' : 'none';
-    sideValue.textContent = sideShowsVolume
-      ? formatCompactUsd(VOLUME_24H)
-      : marketCap;
+    show(
+      sideValue,
+      sideShowsVolume ? formatCompactUsd(VOLUME_24H) : marketCap,
+      'end',
+    );
     sideLabel.textContent = sideShowsVolume ? '24h volume' : 'Market cap';
   };
   switchButton.addEventListener('click', () => {
     headerShowsMarketCap = !headerShowsMarketCap;
-    renderPriceReadout();
+    const direction = headerShowsMarketCap ? 1 : -1;
+    renderPriceReadout(direction);
+    const caption = headerShowsMarketCap ? marketCapCaption : priceChange;
+    if (caption) slideIn(caption, direction);
   });
   sideReadout.addEventListener('click', () => {
     sideShowsVolume = !sideShowsVolume;
-    renderPriceReadout();
+    const direction = sideShowsVolume ? 1 : -1;
+    renderPriceReadout(direction);
+    slideIn(sideLabel, direction);
   });
   const handlePriceReadoutMessage = (event: MessageEvent) => {
     if (event.data?.type !== 'quick-swap-price-readout') return;

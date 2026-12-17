@@ -282,6 +282,22 @@ export function SimulatorPanel({
             onReveal={onReveal}
           />
         </Section>
+
+        <p className="border-t border-white/10 px-5 py-4 text-xs text-neutral-400">
+          Charts by{' '}
+          <a
+            href="https://www.tradingview.com/"
+            target="_blank"
+            rel="noreferrer"
+            className={cn(
+              'rounded-sm underline underline-offset-2 hover:text-white',
+              FOCUS,
+            )}
+          >
+            TradingView Lightweight Charts™
+          </a>
+          . Copyright © 2025 TradingView, Inc.
+        </p>
       </div>
 
       <div className="flex shrink-0 gap-2 border-t border-white/10 px-5 py-3">
