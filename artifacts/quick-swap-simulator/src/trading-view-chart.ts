@@ -792,6 +792,8 @@ export function installTradingViewChart(
         justifyContent: 'flex-start',
         gap: '0',
       });
+      // Lines up with the title, past the badge and its gap.
+      (copy.lastElementChild as HTMLElement).style.paddingLeft = '28px';
       row.append(
         makeLine(titleRow, right.childNodes[0]),
         makeLine(copy.childNodes[0], right.childNodes[0]),
@@ -3033,8 +3035,8 @@ export function installTradingViewChart(
       }
     }
     .quick-swap-live-mark {
-      width: 6px;
-      height: 6px;
+      width: 8px;
+      height: 8px;
       margin-right: 6px;
       border-radius: 999px;
       background: currentColor;
@@ -3414,6 +3416,10 @@ export function installTradingViewChart(
   const applyTimeframeStyles = (timeframe: TimeRange) => {
     const isMuted = timeRangeColor === 'muted';
     const idleColor = isMuted ? COLOR.textAlt : COLOR.success;
+    // Stays green on muted buttons; on green ones it matches the label.
+    timeSelector
+      ?.querySelector<HTMLElement>('.quick-swap-live-mark')
+      ?.style.setProperty('background', isMuted ? COLOR.success : 'currentColor');
     timeframeButtons.forEach((button) => {
       const isActive = timeRangeOf(button) === timeframe;
       const activeBackground = isMuted ? COLOR.section : COLOR.success;
