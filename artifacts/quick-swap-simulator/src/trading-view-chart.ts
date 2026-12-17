@@ -2424,7 +2424,7 @@ export function installTradingViewChart(
     background: COLOR.section,
     transition: 'transform 200ms ease',
   });
-  switchButton.append(makeMaterialIcon('swap_horiz', 20, COLOR.text));
+  switchButton.append(makeMaterialIcon('swap_horiz', 16, COLOR.textMuted));
   headerPrice?.replaceChildren(headerValue, switchButton);
 
   const priceChange = headerPrice?.nextElementSibling as HTMLElement | null;
