@@ -2626,7 +2626,20 @@ export function installTradingViewChart(
       'transform 420ms cubic-bezier(0.34, 1.3, 0.64, 1)';
   }
   switchButton.append(switchIcon);
-  headerPrice?.replaceChildren(headerValue, switchButton);
+  // Names the large number while it is not the price.
+  const headerUnit = frameDocument.createElement('span');
+  Object.assign(headerUnit.style, {
+    display: 'none',
+    alignSelf: 'flex-end',
+    marginBottom: '2px',
+    marginLeft: '-2px',
+    color: COLOR.textAlt,
+    fontSize: '16px',
+    fontWeight: '500',
+    lineHeight: '24px',
+    letterSpacing: '0',
+  });
+  headerPrice?.replaceChildren(headerValue, headerUnit, switchButton);
 
   const priceChange = headerPrice?.nextElementSibling as HTMLElement | null;
   const originalPriceChangeDisplay = priceChange?.style.display ?? '';
@@ -2696,18 +2709,49 @@ export function installTradingViewChart(
     });
     const value = frameDocument.createElement('span');
     Object.assign(value.style, { color: COLOR.text, fontWeight: '500' });
-    stat.append(value, ` ${label}`);
+    const unit = frameDocument.createElement('span');
+    unit.textContent = label;
+    stat.append(value, ' ', unit);
     inlineStats.append(stat);
-    return value;
+    return { value, unit };
   };
   const inlineMarketCap = makeInlineStat('MCap');
   const inlineVolume = makeInlineStat('Vol');
   priceChange?.append(inlineStats);
 
   let priceReadout: PriceReadout = 'price';
-  let headerShowsMarketCap = false;
+  /** What the large number shows. */
+  type Metric = 'price' | 'cap' | 'volume';
+  let headerMetric: Metric = 'price';
+  let switchFlips = 0;
   let sideShowsVolume = false;
   let shownPrice = token.price;
+  const isInlineReadout = () =>
+    priceReadout === 'inline' || priceReadout === 'inline-switch';
+  const nextMetric = (): Metric => {
+    if (headerMetric === 'price') return 'cap';
+    // Volume is only on the page, and so only swappable, in the row.
+    return headerMetric === 'cap' && priceReadout === 'inline-switch'
+      ? 'volume'
+      : 'price';
+  };
+  const changeText = priceChange?.firstElementChild as HTMLElement | null;
+  const originalChange = changeText?.textContent ?? '';
+  const renderChange = () => {
+    if (!changeText) return;
+    const change = livePrice - token.openToday;
+    const sign = change >= 0 ? '+' : '-';
+    const percent = `${Math.abs((change / token.openToday) * 100).toFixed(2)}%`;
+    // The row has no space for the amount too once the stats join it.
+    const isShort =
+      priceReadout === 'inline-switch' ||
+      (token.live && priceReadout === 'inline');
+    const full = token.live
+      ? `${sign}$${formatPrice(Math.abs(change))} (${percent})`
+      : originalChange;
+    setText(changeText, isShort ? `${sign}${percent}` : full);
+    changeText.style.color = change >= 0 ? COLOR.success : COLOR.error;
+  };
   const renderPriceReadout = (roll?: RollDirection, isTicking = false) => {
     const show = (
       element: HTMLElement,
@@ -2717,40 +2761,61 @@ export function installTradingViewChart(
       roll ? rollText(element, text, roll, align, isTicking) : setText(element, text);
     // Supply is constant, so market cap follows the price while scrubbing.
     const marketCap = formatCompactUsd(token.supply * shownPrice);
-    const isSwitch = priceReadout === 'switch';
-    const showsCap = isSwitch && headerShowsMarketCap;
-    show(headerValue, showsCap ? marketCap : formatHeaderPrice(shownPrice));
+    renderChange();
+    const price = formatHeaderPrice(shownPrice);
+    const volume = formatCompactUsd(volume24h);
+    const isInline = isInlineReadout();
+    const hasSwitch =
+      priceReadout === 'switch' || priceReadout === 'inline-switch';
+    const showsCap = priceReadout === 'switch' && headerMetric === 'cap';
+    show(headerValue, { price, cap: marketCap, volume }[headerMetric]);
+    headerUnit.textContent = { price: '', cap: 'MCap', volume: 'Vol' }[
+      headerMetric
+    ];
+    headerUnit.style.display =
+      isInline && headerMetric !== 'price' ? 'block' : 'none';
     if (headerPrice) {
-      headerPrice.style.display = isSwitch ? 'flex' : '';
+      headerPrice.style.display = hasSwitch ? 'flex' : '';
       headerPrice.style.alignItems = 'center';
       headerPrice.style.gap = '8px';
     }
-    switchButton.style.display = isSwitch ? 'flex' : 'none';
-    switchIcon.style.transform = showsCap ? 'rotateY(180deg)' : 'rotateY(0)';
+    switchButton.style.display = hasSwitch ? 'flex' : 'none';
+    switchIcon.style.transform = `rotateY(${switchFlips * 180}deg)`;
     switchButton.setAttribute(
       'aria-label',
-      showsCap ? 'Show price' : 'Show market cap',
+      { price: 'Show price', cap: 'Show market cap', volume: 'Show volume' }[
+        nextMetric()
+      ],
     );
     marketCapCaption.style.display = showsCap ? '' : 'none';
     if (priceChange) {
       priceChange.style.display = showsCap ? 'none' : originalPriceChangeDisplay;
     }
     sideReadout.style.display = priceReadout === 'side' ? 'block' : 'none';
-    inlineStats.style.display = priceReadout === 'inline' ? '' : 'none';
-    setText(inlineMarketCap, marketCap);
-    setText(inlineVolume, formatCompactUsd(volume24h));
-    show(
-      sideValue,
-      sideShowsVolume ? formatCompactUsd(volume24h) : marketCap,
-      'end',
-    );
+    inlineStats.style.display = isInline ? '' : 'none';
+    // The price takes the place of the stat that moved up.
+    const stats = [
+      [inlineMarketCap, 'cap', marketCap, 'MCap'],
+      [inlineVolume, 'volume', volume, 'Vol'],
+    ] as const;
+    stats.forEach(([stat, metric, text, unit]) => {
+      const isSwapped = headerMetric === metric;
+      const next = isSwapped ? price : text;
+      // Only a swap rolls the small numbers; live updates just replace them.
+      if (roll && !isTicking) rollText(stat.value, next, roll);
+      else setText(stat.value, next);
+      stat.unit.textContent = isSwapped ? 'Price' : unit;
+    });
+    show(sideValue, sideShowsVolume ? volume : marketCap, 'end');
     sideLabel.textContent = sideShowsVolume ? '24h volume' : 'Market cap';
   };
   switchButton.addEventListener('click', () => {
-    headerShowsMarketCap = !headerShowsMarketCap;
-    const direction = headerShowsMarketCap ? 1 : -1;
+    headerMetric = nextMetric();
+    switchFlips += 1;
+    const direction = headerMetric === 'price' ? -1 : 1;
     renderPriceReadout(direction);
-    const caption = headerShowsMarketCap ? marketCapCaption : priceChange;
+    if (priceReadout !== 'switch') return;
+    const caption = headerMetric === 'cap' ? marketCapCaption : priceChange;
     if (caption) slideIn(caption, direction);
   });
   sideReadout.addEventListener('click', () => {
@@ -2764,7 +2829,7 @@ export function installTradingViewChart(
     const mode = event.data.mode as PriceReadout;
     if (mode === priceReadout) return;
     priceReadout = mode;
-    headerShowsMarketCap = false;
+    headerMetric = 'price';
     sideShowsVolume = false;
     renderPriceReadout();
   };
@@ -3222,7 +3287,7 @@ export function installTradingViewChart(
   const showLivePrice = () => {
     if (!market) return;
     if (statVolume) setText(statVolume, formatCompactUsd(volume24h));
-    setText(inlineVolume, formatCompactUsd(volume24h));
+    renderPriceReadout(headerMetric === 'volume' ? 1 : undefined, true);
     // The rest only changes when the price really moves.
     const move = market.price / livePrice - 1;
     if (Math.abs(move) < 0.001) return;
@@ -3245,17 +3310,6 @@ export function installTradingViewChart(
     const change = livePrice - token.openToday;
     const sign = change >= 0 ? '+' : '-';
     const percent = `${Math.abs((change / token.openToday) * 100).toFixed(2)}%`;
-    const changeText = priceChange?.firstElementChild as HTMLElement | null;
-    if (changeText) {
-      setText(
-        changeText,
-        // The row has no space for both once the stats join it.
-        priceReadout === 'inline'
-          ? `${sign}${percent}`
-          : `${sign}$${formatPrice(Math.abs(change))} (${percent})`,
-      );
-      changeText.style.color = change >= 0 ? COLOR.success : COLOR.error;
-    }
     setText(marketCapChange, `${sign}${percent}`);
     marketCapChange.style.color = change >= 0 ? COLOR.success : COLOR.error;
 

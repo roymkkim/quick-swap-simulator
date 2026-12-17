@@ -153,6 +153,7 @@ export function SimulatorPanel({
               ['switch', 'Swap arrows'],
               ['side', 'Two columns'],
               ['inline', 'One row'],
+              ['inline-switch', 'One row, swap arrows'],
             ]}
             onChange={(price) => onChange({ price }, 'page')}
           />
