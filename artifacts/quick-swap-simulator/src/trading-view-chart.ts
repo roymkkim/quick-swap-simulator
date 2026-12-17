@@ -2423,7 +2423,7 @@ export function installTradingViewChart(
     borderRadius: '999px',
     background: COLOR.section,
   });
-  switchButton.append(makeMaterialIcon('swap_horiz', 16, COLOR.textMuted));
+  switchButton.append(makeMaterialIcon('swap_horiz', 16, COLOR.textAlt));
   headerPrice?.replaceChildren(headerValue, switchButton);
 
   const priceChange = headerPrice?.nextElementSibling as HTMLElement | null;
