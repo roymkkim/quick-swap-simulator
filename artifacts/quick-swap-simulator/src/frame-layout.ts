@@ -132,7 +132,7 @@ function renderTabBar(
     bar.setAttribute('aria-label', 'Token details');
     Object.assign(bar.style, {
       position: 'sticky',
-      top: '0',
+      top: '-1px',
       zIndex: '10',
       display: 'flex',
       flexShrink: '0',
@@ -141,6 +141,8 @@ function renderTabBar(
       padding: '0 16px',
       background: 'var(--qs-bg)',
       borderBottom: '1px solid var(--qs-border)',
+      // The phone is scaled to fit, which can leave a sliver above the bar.
+      boxShadow: '0 -4px 0 var(--qs-bg)',
       fontFamily: 'Geist, sans-serif',
     });
     scroller.append(bar);
