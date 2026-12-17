@@ -183,7 +183,7 @@ function SimulatorPage() {
   return (
     <main
       ref={previewRef}
-      className="min-h-[100dvh] overflow-x-hidden bg-[#000] flex flex-col items-center justify-center relative font-sans sm:h-[100dvh] sm:min-h-0 sm:justify-start sm:overflow-hidden sm:py-4"
+      className="min-h-[100dvh] overflow-x-hidden bg-[#0a0a0a] flex flex-col items-center justify-center relative font-sans sm:h-[100dvh] sm:min-h-0 sm:overflow-hidden sm:p-4"
     >
       
       {/* Subtle background glow for desktop presentation */}
@@ -196,14 +196,14 @@ function SimulatorPage() {
         className="relative z-10 flex flex-col items-center gap-8 w-full sm:w-auto h-[100dvh] sm:h-auto"
         style={{
           transform: `scale(${desktopScale})`,
-          transformOrigin: 'center top',
+          transformOrigin: 'center center',
         }}
       >
         
         {/* Device Container */}
         <div
           ref={deviceRef}
-          className="relative w-full h-full sm:h-[844px] sm:w-[390px] sm:rounded-[44px] sm:border-[14px] sm:border-black bg-black overflow-hidden sm:shadow-[0_0_0_1px_rgba(255,255,255,0.08),0_30px_60px_rgba(0,0,0,0.6)] flex flex-col"
+          className="relative w-full h-full sm:h-[844px] sm:w-[390px] sm:rounded-[48px] sm:border-[12px] sm:border-[#2a2a2c] bg-black overflow-hidden shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)] sm:shadow-[0_0_0_1px_rgba(255,255,255,0.16),inset_0_1px_0_rgba(255,255,255,0.18),0_28px_64px_rgba(0,0,0,0.55)] flex flex-col"
         >
           
           {isLoading && !hasError && (
@@ -248,7 +248,7 @@ function SimulatorPage() {
                 setIsLoading(false);
                 setHasError(true);
               }}
-              allow="clipboard-write; clipboard-read"
+              allow="autoplay; clipboard-write; clipboard-read"
             />
           )}
 
@@ -337,8 +337,8 @@ function SimulatorPage() {
           )}
         </div>
 
-        {/* Subtle controls outside the device on desktop */}
-        <div className="hidden sm:flex items-center gap-4 text-neutral-400">
+        {/* Subtle controls outside the device on desktop (out of flow so the phone stays optically centered) */}
+        <div className="hidden sm:flex absolute left-1/2 top-full mt-8 -translate-x-1/2 items-center gap-4 text-neutral-400">
           <button
             onClick={refreshSimulator}
             className="p-3 rounded-full bg-[#121212] hover:bg-[#1a1a1a] hover:text-white border border-white/5 transition-colors group relative"

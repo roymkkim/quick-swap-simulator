@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "PORT=5180 BASE_PATH=/ pnpm --filter @workspace/quick-swap-simulator run build",
+  "outputDirectory": "artifacts/quick-swap-simulator/dist/public",
+  "installCommand": "pnpm install"
+}
