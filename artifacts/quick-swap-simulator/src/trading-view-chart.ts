@@ -52,6 +52,13 @@ const COLOR = {
   error: 'var(--qs-error)',
 } as const;
 type Color = (typeof COLOR)[keyof typeof COLOR];
+
+/** Title of every page and sheet header. */
+const HEADING_SM = {
+  fontSize: '16px',
+  fontWeight: '600',
+  lineHeight: '24px',
+} as const;
 const LIVE_PRICE = 2255.8;
 const CHART_END_TIME = 1_755_838_500 as UTCTimestamp;
 
@@ -976,9 +983,7 @@ export function installTradingViewChart(
     });
     const sheetTitle = makeText('Insight details', {
       color: COLOR.text,
-      fontSize: '20px',
-      fontWeight: '500',
-      lineHeight: '24px',
+      ...HEADING_SM,
     });
     sheetTitle.id = 'market-insights-sheet-title';
     const sheetCloseButton = frameDocument.createElement('button');
@@ -1089,9 +1094,7 @@ export function installTradingViewChart(
         headerClone.style.background = COLOR.bg;
         const titleNode = makeText(title, {
           color: COLOR.text,
-          fontSize: '18px',
-          fontWeight: '500',
-          lineHeight: '24px',
+          ...HEADING_SM,
           fontFamily: 'Geist, sans-serif',
         });
         Object.assign(titleNode.style, {
@@ -1130,9 +1133,7 @@ export function installTradingViewChart(
           backButton,
           makeText(title, {
             color: COLOR.text,
-            fontSize: '18px',
-            fontWeight: '500',
-            lineHeight: '24px',
+            ...HEADING_SM,
           }),
         );
       }
