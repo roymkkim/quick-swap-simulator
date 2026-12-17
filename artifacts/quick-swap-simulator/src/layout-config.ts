@@ -13,6 +13,8 @@ export type EdgeStyle = 'solid' | 'scrim';
  */
 export type PriceReadout =
   'price' | 'switch' | 'side' | 'inline' | 'inline-switch';
+/** Where technical indicators are chosen: a row over the chart, or a sheet. */
+export type IndicatorPicker = 'off' | 'row' | 'icon';
 export type TimeRangeColor = 'green' | 'muted';
 /** Full stacks every section; tabs groups those below the chart. */
 export type ContentLayout = 'full' | 'tabs';
@@ -55,6 +57,7 @@ export interface LayoutConfig {
   edges: EdgeStyle;
   price: PriceReadout;
   timeRange: TimeRangeColor;
+  indicators: IndicatorPicker;
   content: ContentLayout;
   positions: PositionsLayout;
   chartHeight: ChartHeight;
@@ -152,6 +155,7 @@ const DEFAULT_LAYOUT: LayoutConfig = {
   edges: 'solid',
   price: 'price',
   timeRange: 'green',
+  indicators: 'off',
   content: 'full',
   positions: 'sections',
   chartHeight: 'standard',
@@ -256,6 +260,7 @@ const CHOICES = {
   edges: ['solid', 'scrim'],
   price: ['price', 'switch', 'side', 'inline', 'inline-switch'],
   timeRange: ['green', 'muted'],
+  indicators: ['off', 'row', 'icon'],
   content: ['full', 'tabs'],
   positions: ['sections', 'list'],
   chartHeight: ['short', 'standard', 'tall'],

@@ -14,6 +14,7 @@ import {
   type TabId,
 } from '@/layout-config';
 import { ACTION_FOOTER_ID } from '@/action-footer';
+import { INDICATOR_ROW_ID } from '@/indicator-controls';
 import { SOCIAL_HEADING_ID } from '@/social-feed';
 
 const SCROLLER = '.flex-1.overflow-y-auto.overflow-x-hidden';
@@ -240,6 +241,19 @@ export function applyPageLayout(
     '*',
   );
 
+  // The row joins the chart's elements only while it shows.
+  const indicatorRow = frameDocument.getElementById(INDICATOR_ROW_ID);
+  if (config.indicators === 'row') {
+    indicatorRow?.setAttribute(LAYOUT_BLOCK_ATTRIBUTE, 'chart');
+  } else if (indicatorRow) {
+    indicatorRow.removeAttribute(LAYOUT_BLOCK_ATTRIBUTE);
+    indicatorRow.style.display = 'none';
+  }
+  frame.contentWindow?.postMessage(
+    { type: 'quick-swap-indicators', picker: config.indicators },
+    '*',
+  );
+
   scroller.style.display = 'flex';
   scroller.style.flexDirection = 'column';
   const children = Array.from(scroller.children) as HTMLElement[];
@@ -323,7 +337,8 @@ export function applyPageLayout(
       UNDIVIDED.includes(id) &&
       (tabs.length > 0 || !previous || UNDIVIDED.includes(previous));
     elements.forEach((element, elementIndex) => {
-      const display = element === positionsList ? 'flex' : '';
+      const display =
+        element === positionsList || element === indicatorRow ? 'flex' : '';
       element.style.display = shown ? display : 'none';
       element.style.order = String(order + 1 + elementIndex);
       // A divider already brings its own space below.

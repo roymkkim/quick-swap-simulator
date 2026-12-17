@@ -6,10 +6,14 @@ import {
   type BlockId,
   type ChartHeight,
   type HeaderMode,
+  type IndicatorPicker,
   type PriceReadout,
   type TimeRangeColor,
 } from '@/layout-config';
 import { makeActionFooter } from '@/action-footer';
+import { makeIndicatorControls } from '@/indicator-controls';
+import { PANE_HEIGHT, createIndicatorLayers } from '@/indicator-layers';
+import { defaultIndicators, indicatorOf } from '@/indicators';
 import { createLiveChart } from '@/live-chart';
 import { LiveMarket } from '@/live-market';
 import { PHOSPHOR_PATHS, type IconName } from '@/phosphor-icons';
@@ -165,6 +169,9 @@ function buildChartData(
       const wick =
         (2.5 + ((index + seed) % 4) * 0.85) *
         (token.live ? Math.max(close, open) * 0.006 : 1);
+      // Repeatable, but with no visible pattern.
+      const wave = Math.sin(index * 12.9898 + seed * 78.233) * 43_758.5453;
+      const noise = (wave - Math.floor(wave)) ** 2;
       const round = (value: number) => Number(value.toFixed(token.decimals));
       return {
         time: (startTime + index * interval) as UTCTimestamp,
@@ -173,8 +180,8 @@ function buildChartData(
         low: round(Math.min(open, close) - wick * 0.8),
         close,
         volume: token.live
-          ? 120 + ((index * 337 + seed * 91) % 1_900)
-          : 180_000 + ((index * 37 + seed * 91) % 740_000),
+          ? Math.round(120 + noise * 1_900)
+          : Math.round(180_000 + noise * 740_000),
       };
     });
 
@@ -387,6 +394,13 @@ export function installTradingViewChart(
         'M11 17h2v-6h-2v6Zm1-15C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2Zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8ZM11 9h2V7h-2v2Z',
       swap_horiz:
         'M6.99 11 3 15l3.99 4v-3H14v-2H6.99v-3ZM21 9l-3.99-4v3H10v2h7.01v3L21 9Z',
+      tune:
+        'M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z',
+      remove: 'M19 13H5v-2h14v2z',
+      candlestick_chart:
+        'M9 4H7v2H5v12h2v2h2v-2h2V6H9zm10 4h-2V4h-2v4h-2v7h2v5h2v-5h2z',
+      show_chart:
+        'm3.5 18.49 6-6.01 4 4L22 6.92l-1.41-1.41-7.09 7.97-4-4L2 16.99z',
       swap_vert:
         'M16 17.01V10h-2v7.01h-3L15 21l4-3.99h-3zM9 3 5 6.99h3V14h2V6.99h3L9 3z',
       percent:
@@ -2534,6 +2548,11 @@ export function installTradingViewChart(
     layout: {
       // Credited with a link in the simulator panel, as the license asks.
       attributionLogo: false,
+      panes: {
+        separatorColor: resolveColor(COLOR.border),
+        separatorHoverColor: 'transparent',
+        enableResize: false,
+      },
       background: { type: ColorType.Solid, color: resolveColor(COLOR.bg) },
       textColor: resolveColor(COLOR.textAlt),
       fontFamily: 'Geist, Inter, sans-serif',
@@ -2559,6 +2578,7 @@ export function installTradingViewChart(
       scaleMargins: { top: 0.12, bottom: 0.12 },
       minimumWidth: 0,
       ticksVisible: false,
+      entireTextOnly: true,
     },
     leftPriceScale: { visible: false },
     timeScale: {
@@ -2567,9 +2587,6 @@ export function installTradingViewChart(
       secondsVisible: false,
       rightOffset: 1,
       barSpacing: 5.4,
-    },
-    localization: {
-      priceFormatter: formatPrice,
     },
     handleScroll: {
       mouseWheel: false,
@@ -2989,7 +3006,7 @@ export function installTradingViewChart(
       return;
     }
 
-    const pane = chart.paneSize();
+    layers.hover(param?.time as UTCTimestamp | undefined);
     const lastY = activeSeries.priceToCoordinate(livePrice);
     if (lastY === null) {
       lastPriceTag.style.display = 'none';
@@ -3021,12 +3038,14 @@ export function installTradingViewChart(
 
     setHeaderPrice(hoveredPrice);
     crosshairPriceTag.textContent = formatUsd(hoveredPrice).replace('$', '');
-    placePriceTag(crosshairPriceTag, param.point.y);
+    // Other panes have their own scale, so only the price pane gets a tag.
+    if (param.paneIndex) crosshairPriceTag.style.display = 'none';
+    else placePriceTag(crosshairPriceTag, param.point.y);
     crosshairTimeTag.textContent = formatAxisTime(param.time as UTCTimestamp);
     crosshairTimeTag.style.display = 'block';
-    const timeAxisHeight = Math.max(chartHost.clientHeight - pane.height, 0);
+    const timeAxisHeight = chart.timeScale().height();
     crosshairTimeTag.style.left = `${param.point.x}px`;
-    crosshairTimeTag.style.top = `${pane.height + timeAxisHeight / 2}px`;
+    crosshairTimeTag.style.top = `${chartHost.clientHeight - timeAxisHeight / 2}px`;
     crosshairTimeTag.style.transform = 'translate(-50%, -50%)';
   };
   const isLineScrubbing = () =>
@@ -3107,6 +3126,12 @@ export function installTradingViewChart(
       border: 1.5px solid var(--qs-success);
       animation: quick-swap-live-pulse 2s ease-out infinite;
       pointer-events: none;
+    }
+    :root {
+      --qs-indicator-third: #ff9ae0;
+    }
+    :root[data-theme='light'] {
+      --qs-indicator-third: #b0379a;
     }
     @keyframes quick-swap-live-mark {
       50% {
@@ -3328,6 +3353,7 @@ export function installTradingViewChart(
     lastCandle.high = Math.max(lastCandle.high, livePrice);
     lastCandle.low = Math.min(lastCandle.low, livePrice);
     activeSeries.update(activeMode === 'line' ? lastLine : lastCandle);
+    layers.update();
     updateLiveDot();
   };
 
@@ -3386,7 +3412,126 @@ export function installTradingViewChart(
     paintIcons();
   };
 
+  let priceHeight: number = CHART_HEIGHTS.standard;
+  let indicatorPicker: IndicatorPicker = 'off';
+  const indicators = defaultIndicators();
+  const isLightTheme = () =>
+    frameDocument.documentElement.dataset.theme === 'light';
+  const layers = createIndicatorLayers({
+    chart,
+    host: chartHost,
+    formatPrice,
+    readColors: () => ({
+      first: resolveColor(COLOR.primary),
+      second: resolveColor(COLOR.warning),
+      third: isLightTheme() ? '#B0379A' : '#FF9AE0',
+      neutral: resolveColor(COLOR.textAlt),
+      guide: resolveColor(COLOR.textMuted),
+      up: resolveColor(COLOR.success),
+      down: resolveColor(COLOR.error),
+    }),
+  });
+
+  /** Draws the indicators, and makes the chart taller for their panes. */
+  const drawIndicators = () => {
+    const isShown =
+      indicatorPicker !== 'off' && activeTimeframe !== 'LIVE' && activeSeries;
+    const panes = isShown ? layers.paneCount(indicators) : 0;
+    const height = priceHeight + panes * (PANE_HEIGHT + 1);
+    [chartRegion, chartHost, chartInner].forEach((element) => {
+      element.style.height = `${height}px`;
+    });
+    chartHost.style.minHeight = `${height}px`;
+    chart.applyOptions({ height });
+    if (isShown) {
+      layers.draw(activeSeries, candleData, indicators, priceHeight);
+    } else {
+      layers.clear();
+      activeSeries?.priceScale().applyOptions({
+        scaleMargins: { top: 0.12, bottom: 0.12 },
+      });
+    }
+    indicatorControls.renderRow(activeMode, activeTimeframe === 'LIVE');
+  };
+
+  const phoneScreen =
+    frameDocument.querySelector<HTMLElement>(
+      '.absolute.inset-0.overflow-hidden.flex.flex-col',
+    ) ?? frameDocument.body;
+  const indicatorControls = makeIndicatorControls({
+    frameDocument,
+    screen: phoneScreen,
+    color: COLOR,
+    lineColors: [COLOR.primary, COLOR.warning, 'var(--qs-indicator-third)'],
+    makeIcon: makeMaterialIcon,
+    state: indicators,
+    onChange: () => {
+      // LIVE has no bars to work with, so this moves on to the last hour.
+      if (activeTimeframe === 'LIVE') applyTimeframe('1H');
+      else drawIndicators();
+      refreshTags();
+    },
+    onReset: (id) => {
+      indicators[id].options = { ...indicatorOf(id).options };
+      drawIndicators();
+      refreshTags();
+    },
+    onChartMode: () => toggleChartMode(),
+    onOpenSettings: (id, sheetHeight) => {
+      const screenBounds = phoneScreen.getBoundingClientRect();
+      const chartBounds = chartHost.getBoundingClientRect();
+      const bottom =
+        indicatorOf(id).placement === 'price'
+          ? chartBounds.top + priceHeight
+          : chartBounds.bottom;
+      const hidden = bottom + 8 - (screenBounds.bottom - sheetHeight);
+      if (hidden > 0) tokenScroller?.scrollBy({ top: hidden, behavior: 'smooth' });
+    },
+  });
+  chartRegion.parentNode?.insertBefore(indicatorControls.row, chartRegion);
+
+  /** The price scale settles on the next frame; the dot and tags follow it. */
+  const refreshTags = () =>
+    frameDocument.defaultView?.requestAnimationFrame(() => {
+      updateLiveDot();
+      updateChartTags(lastCrosshairParam);
+    });
+
+  // Sits beside the chart type button, at the end of the time ranges.
+  const indicatorButton = frameDocument.createElement('button');
+  indicatorButton.type = 'button';
+  indicatorButton.setAttribute('aria-label', 'Indicators');
+  Object.assign(indicatorButton.style, {
+    display: 'none',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '32px',
+    height: '32px',
+  });
+  indicatorButton.append(makeMaterialIcon('tune', 20, 'currentColor'));
+  indicatorButton.addEventListener('click', indicatorControls.openList);
+  timeSelector?.append(indicatorButton);
+
+  const handleIndicatorsMessage = (event: MessageEvent) => {
+    if (event.data?.type !== 'quick-swap-indicators') return;
+    const picker = event.data.picker as IndicatorPicker;
+    if (picker === indicatorPicker) return;
+    indicatorPicker = picker;
+    indicatorButton.style.display = picker === 'icon' ? 'flex' : 'none';
+    // The row has its own line and candle buttons.
+    if (chartModeButton) {
+      chartModeButton.style.display = picker === 'row' ? 'none' : '';
+    }
+    drawIndicators();
+    refreshTags();
+  };
+  frameDocument.defaultView?.addEventListener(
+    'message',
+    handleIndicatorsMessage,
+  );
+
   const showSeries = (mode: 'line' | 'candles') => {
+    layers.clear();
     if (activeSeries) chart.removeSeries(activeSeries);
     activeMode = mode;
 
@@ -3403,8 +3548,8 @@ export function installTradingViewChart(
         priceLineStyle: 2,
         lastValueVisible: false,
         priceFormat: {
-          type: 'price',
-          precision: token.decimals,
+          type: 'custom',
+          formatter: formatPrice,
           minMove: 10 ** -token.decimals,
         },
       });
@@ -3421,8 +3566,8 @@ export function installTradingViewChart(
         priceLineVisible: true,
         lastValueVisible: false,
         priceFormat: {
-          type: 'price',
-          precision: token.decimals,
+          type: 'custom',
+          formatter: formatPrice,
           minMove: 10 ** -token.decimals,
         },
       });
@@ -3430,6 +3575,7 @@ export function installTradingViewChart(
       activeSeries = series;
     }
 
+    drawIndicators();
     updateChartModeIcon();
     chart.timeScale().fitContent();
     frameDocument.defaultView?.requestAnimationFrame(() => {
@@ -3458,10 +3604,9 @@ export function installTradingViewChart(
         const src = image.src.replace(from, `%23${next}`);
         if (src !== image.src) image.src = src;
       });
-    if (chartModeButton) {
-      chartModeButton.style.color =
-        timeRangeColor === 'muted' ? COLOR.textAlt : COLOR.success;
-    }
+    const color = timeRangeColor === 'muted' ? COLOR.textAlt : COLOR.success;
+    if (chartModeButton) chartModeButton.style.color = color;
+    indicatorButton.style.color = color;
   };
   const handleThemeMessage = (event: MessageEvent) => {
     if (event.data?.type !== 'quick-swap-theme') return;
@@ -3469,6 +3614,7 @@ export function installTradingViewChart(
       layout: {
         background: { type: ColorType.Solid, color: resolveColor(COLOR.bg) },
         textColor: resolveColor(COLOR.textAlt),
+        panes: { separatorColor: resolveColor(COLOR.border) },
       },
       crosshair: {
         vertLine: { color: resolveColor(COLOR.textMuted) },
@@ -3565,12 +3711,9 @@ export function installTradingViewChart(
   const handleChartHeightMessage = (event: MessageEvent) => {
     if (event.data?.type !== 'quick-swap-chart-height') return;
     const height = CHART_HEIGHTS[event.data.height as ChartHeight];
-    if (!height) return;
-    chartRegion.style.height = `${height}px`;
-    chartHost.style.height = `${height}px`;
-    chartHost.style.minHeight = `${height}px`;
-    chartInner.style.height = `${height}px`;
-    chart.applyOptions({ height });
+    if (!height || height === priceHeight) return;
+    priceHeight = height;
+    drawIndicators();
     // The price scale settles on the next frame; the dot and tags follow it.
     frameDocument.defaultView?.requestAnimationFrame(() => {
       updateLiveDot();
@@ -3588,6 +3731,13 @@ export function installTradingViewChart(
     }
     liveChart?.destroy();
     actionFooter.destroy();
+    indicatorControls.destroy();
+    indicatorButton.remove();
+    if (chartModeButton) chartModeButton.style.display = '';
+    frameDocument.defaultView?.removeEventListener(
+      'message',
+      handleIndicatorsMessage,
+    );
     frameDocument.defaultView?.removeEventListener(
       'message',
       handleChartHeightMessage,

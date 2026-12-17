@@ -179,6 +179,17 @@ export function SimulatorPanel({
             onChange={(timeRange) => onChange({ timeRange }, 'page')}
           />
           <Choice
+            label="Indicators"
+            description="Technical indicators"
+            value={config.indicators}
+            options={[
+              ['off', 'Off'],
+              ['row', 'Row'],
+              ['icon', 'Settings icon'],
+            ]}
+            onChange={(indicators) => onChange({ indicators }, 'page')}
+          />
+          <Choice
             label="Content"
             description="Content below the chart"
             value={config.content}
