@@ -2314,19 +2314,28 @@ export function installTradingViewChart(
     textAlign: 'right',
     fontFamily: 'Geist, sans-serif',
   });
-  const sideValue = makeText('', {
-    color: COLOR.text,
-    fontSize: '16px',
-    fontWeight: '500',
-    lineHeight: '24px',
+  // The row copies the price's own type size, so both share one baseline.
+  const sideValueRow = makeText('', {
+    marginBottom: '4px',
+    fontSize: '40px',
+    fontWeight: '700',
+    lineHeight: '44px',
+    letterSpacing: '-0.02em',
   });
+  const sideValue = frameDocument.createElement('span');
+  Object.assign(sideValue.style, {
+    color: COLOR.text,
+    fontSize: '24px',
+    lineHeight: '1',
+  });
+  sideValueRow.append(sideValue);
   const sideLabel = makeText('', {
     color: COLOR.textAlt,
     fontSize: '14px',
     fontWeight: '400',
     lineHeight: '20px',
   });
-  sideReadout.append(sideValue, sideLabel);
+  sideReadout.append(sideValueRow, sideLabel);
   priceBlock?.append(sideReadout);
 
   let priceReadout: PriceReadout = 'price';
