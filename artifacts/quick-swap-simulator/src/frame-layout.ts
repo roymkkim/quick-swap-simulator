@@ -367,6 +367,10 @@ export function applyPageLayout(
     actionFooter.style.display =
       config.footer === 'transfer-trade' ? 'block' : 'none';
   }
+  frame.contentWindow?.postMessage(
+    { type: 'quick-swap-footer-actions', layout: config.footerActions },
+    '*',
+  );
 
   applyEdges(frameDocument, scroller, config.edges);
 }

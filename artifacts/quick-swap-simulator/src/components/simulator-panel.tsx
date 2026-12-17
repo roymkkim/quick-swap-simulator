@@ -224,6 +224,18 @@ export function SimulatorPanel({
             options={FOOTER_OPTIONS}
             onChange={(footer) => onChange({ footer }, 'page')}
           />
+          {config.footer === 'transfer-trade' && (
+            <Choice
+              label="Actions"
+              description="Transfer and Trade actions"
+              value={config.footerActions}
+              options={[
+                ['stack', 'Stacked'],
+                ['carousel', 'Carousel'],
+              ]}
+              onChange={(footerActions) => onChange({ footerActions }, 'page')}
+            />
+          )}
           <Toggle
             label="Animate flash button"
             checked={config.animateFlash}

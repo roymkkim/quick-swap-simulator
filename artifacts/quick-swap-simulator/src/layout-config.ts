@@ -23,6 +23,8 @@ export type PositionsLayout = 'sections' | 'list';
 export type ChartHeight = 'short' | 'standard' | 'tall';
 export type FooterLayout =
   'full' | 'swap-buy' | 'buy-flash' | 'buy' | 'transfer-trade';
+/** How Transfer and Trade show their actions: one per line, or sideways. */
+export type FooterActions = 'stack' | 'carousel';
 export type SheetLayout =
   'slider' | 'slider-card' | 'keypad' | 'keypad-large' | 'row';
 export type QuoteStyle = 'page' | 'inline';
@@ -62,6 +64,7 @@ export interface LayoutConfig {
   positions: PositionsLayout;
   chartHeight: ChartHeight;
   footer: FooterLayout;
+  footerActions: FooterActions;
   blocks: Block[];
   highPriceImpact: boolean;
   continuousHaptics: boolean;
@@ -160,6 +163,7 @@ const DEFAULT_LAYOUT: LayoutConfig = {
   positions: 'sections',
   chartHeight: 'standard',
   footer: 'full',
+  footerActions: 'stack',
   blocks: blocksFrom(BLOCK_IDS),
   highPriceImpact: false,
   continuousHaptics: true,
@@ -265,6 +269,7 @@ const CHOICES = {
   positions: ['sections', 'list'],
   chartHeight: ['short', 'standard', 'tall'],
   footer: ['full', 'swap-buy', 'buy-flash', 'buy', 'transfer-trade'],
+  footerActions: ['stack', 'carousel'],
 } as const satisfies Partial<Record<keyof LayoutConfig, readonly string[]>>;
 
 const FLAGS = [

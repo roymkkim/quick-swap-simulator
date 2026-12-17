@@ -1,3 +1,4 @@
+import type { FooterActions } from '@/layout-config';
 import type { IconName } from '@/phosphor-icons';
 
 export const ACTION_FOOTER_ID = 'layout-action-footer';
@@ -65,54 +66,84 @@ export function makeActionFooter({
     fontFamily: 'Geist, sans-serif',
   });
 
-  // Grid rows can animate to the height of whatever is inside.
   const drawer = frameDocument.createElement('div');
   drawer.id = `${ACTION_FOOTER_ID}-actions`;
   Object.assign(drawer.style, {
-    display: 'grid',
-    gridTemplateRows: '0fr',
-    transition: transition(`grid-template-rows 300ms ${EASE}`),
+    height: '0',
+    // Reaches the screen edges, where the carousel scrolls off.
+    margin: '0 -16px',
+    overflow: 'hidden',
+    transition: transition(`height 300ms ${EASE}`),
   });
-  const clip = frameDocument.createElement('div');
-  Object.assign(clip.style, { minHeight: '0', overflow: 'hidden' });
-  const tiles = frameDocument.createElement('div');
-  Object.assign(tiles.style, {
-    display: 'grid',
-    gridAutoFlow: 'column',
-    gridAutoColumns: '1fr',
+  const list = frameDocument.createElement('div');
+  Object.assign(list.style, {
+    display: 'flex',
     gap: '8px',
-    paddingBottom: '12px',
+    padding: '0 16px 12px',
     opacity: '0',
+    scrollbarWidth: 'none',
     transition: transition('opacity 200ms ease'),
   });
-  tiles.setAttribute('role', 'group');
-  clip.append(tiles);
-  drawer.append(clip);
+  list.setAttribute('role', 'group');
+  drawer.append(list);
 
+  let layout: FooterActions | undefined;
   let openIndex: number | null = null;
 
-  const makeTile = ({ label, icon, onSelect }: Action) => {
-    const tile = frameDocument.createElement('button');
-    tile.type = 'button';
-    Object.assign(tile.style, {
+  const makeAction = ({ label, icon, onSelect }: Action) => {
+    const isCarousel = layout === 'carousel';
+    const action = frameDocument.createElement('button');
+    action.type = 'button';
+    Object.assign(action.style, {
       display: 'flex',
-      flexDirection: 'column',
+      // Two fill the width; a third runs off the edge, so it invites a swipe.
+      flex: isCarousel ? '1 0 148px' : '0 0 auto',
       alignItems: 'center',
       justifyContent: 'center',
-      gap: '4px',
-      height: '72px',
-      borderRadius: '12px',
+      gap: '8px',
+      height: isCarousel ? '48px' : '56px',
+      borderRadius: '16px',
       background: color.section,
-      color: color.textAlt,
-      fontSize: '14px',
-      lineHeight: '22px',
+      color: color.text,
+      fontSize: '16px',
+      fontWeight: '500',
+      lineHeight: '24px',
+      letterSpacing: '-0.01em',
     });
-    tile.append(makeIcon(icon, 24, color.text), label);
-    tile.addEventListener('click', () => {
+    action.append(makeIcon(icon, 20, color.text), label);
+    action.addEventListener('click', () => {
+      if (dragged) return;
       setOpen(null);
       onSelect?.();
     });
-    return tile;
+    return action;
+  };
+
+  // Touch scrolls the carousel by itself; a mouse needs to drag it.
+  let dragged = false;
+  let dragFrom: { x: number; scroll: number } | null = null;
+  list.addEventListener('pointerdown', (event) => {
+    dragged = false;
+    if (event.pointerType !== 'mouse') return;
+    dragFrom = { x: event.clientX, scroll: list.scrollLeft };
+  });
+  const drag = (event: PointerEvent) => {
+    if (!dragFrom) return;
+    const distance = event.clientX - dragFrom.x;
+    if (Math.abs(distance) > 4) dragged = true;
+    if (dragged) list.scrollLeft = dragFrom.scroll - distance;
+  };
+  const endDrag = () => {
+    dragFrom = null;
+  };
+
+  const renderActions = (index: number) => {
+    const isCarousel = layout === 'carousel';
+    list.style.flexDirection = isCarousel ? 'row' : 'column';
+    list.style.overflowX = isCarousel ? 'auto' : 'visible';
+    list.replaceChildren(...groups[index].actions.map(makeAction));
+    list.setAttribute('aria-label', groups[index].label);
+    list.scrollLeft = 0;
   };
 
   const buttons = groups.map(({ label, isPrimary }, index) => {
@@ -159,18 +190,17 @@ export function makeActionFooter({
       arrow.style.transform = `rotate(${isOpen ? 90 : -90}deg)`;
     });
     if (next !== null && changed) {
-      tiles.replaceChildren(...groups[next].actions.map(makeTile));
-      tiles.setAttribute('aria-label', groups[next].label);
+      renderActions(next);
       // Moving between the two keeps the space open and swaps what is in it.
       if (wasOpen && !reduceMotion) {
-        tiles.animate([{ opacity: 0 }, { opacity: 1 }], {
+        list.animate([{ opacity: 0 }, { opacity: 1 }], {
           duration: 220,
           easing: 'ease',
         });
       }
     }
-    drawer.style.gridTemplateRows = next === null ? '0fr' : '1fr';
-    tiles.style.opacity = next === null ? '0' : '1';
+    drawer.style.height = next === null ? '0' : `${list.offsetHeight}px`;
+    list.style.opacity = next === null ? '0' : '1';
     drawer.inert = next === null;
   }
   setOpen(null);
@@ -185,12 +215,31 @@ export function makeActionFooter({
     buttons[openIndex].button.focus();
     setOpen(null);
   };
+  const handleLayoutMessage = (event: MessageEvent) => {
+    if (event.data?.type !== 'quick-swap-footer-actions') return;
+    const next = event.data.layout as FooterActions;
+    if (next === layout) return;
+    const isFirst = layout === undefined;
+    layout = next;
+    // Opens on a change, so the new layout can be seen.
+    if (isFirst || element.style.display === 'none') return;
+    const index = openIndex ?? groups.length - 1;
+    openIndex = null;
+    setOpen(index);
+  };
+  const frameWindow = frameDocument.defaultView;
+  frameWindow?.addEventListener('message', handleLayoutMessage);
+  frameDocument.addEventListener('pointermove', drag);
+  frameDocument.addEventListener('pointerup', endDrag);
   frameDocument.addEventListener('pointerdown', closeOutside);
   frameDocument.addEventListener('keydown', closeOnEscape);
 
   return {
     element,
     destroy() {
+      frameWindow?.removeEventListener('message', handleLayoutMessage);
+      frameDocument.removeEventListener('pointermove', drag);
+      frameDocument.removeEventListener('pointerup', endDrag);
       frameDocument.removeEventListener('pointerdown', closeOutside);
       frameDocument.removeEventListener('keydown', closeOnEscape);
       element.remove();
