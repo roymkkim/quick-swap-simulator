@@ -13,6 +13,7 @@ import {
   type LayoutConfig,
   type TabId,
 } from '@/layout-config';
+import { ACTION_FOOTER_ID } from '@/action-footer';
 import { SOCIAL_HEADING_ID } from '@/social-feed';
 
 const SCROLLER = '.flex-1.overflow-y-auto.overflow-x-hidden';
@@ -25,11 +26,13 @@ const TAB_BAR_ID = 'layout-tabs';
 /** Above every block in the header area, below every tabbed block. */
 const TAB_BAR_ORDER = 500;
 
+/** The prototype's own Swap, Buy and flash buttons. */
 const FOOTER_BUTTONS: Record<FooterLayout, [boolean, boolean, boolean]> = {
   full: [true, true, true],
   'swap-buy': [true, true, false],
   'buy-flash': [false, true, true],
   buy: [false, true, false],
+  'transfer-trade': [false, false, false],
 };
 
 export interface SheetCommand {
@@ -342,6 +345,11 @@ export function applyPageLayout(
   FOOTER_BUTTONS[config.footer].forEach((shown, index) => {
     if (buttons[index]) buttons[index].style.display = shown ? '' : 'none';
   });
+  const actionFooter = frameDocument.getElementById(ACTION_FOOTER_ID);
+  if (actionFooter) {
+    actionFooter.style.display =
+      config.footer === 'transfer-trade' ? 'block' : 'none';
+  }
 
   applyEdges(frameDocument, scroller, config.edges);
 }

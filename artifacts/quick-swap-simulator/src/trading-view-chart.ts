@@ -9,6 +9,7 @@ import {
   type PriceReadout,
   type TimeRangeColor,
 } from '@/layout-config';
+import { makeActionFooter } from '@/action-footer';
 import { createLiveChart } from '@/live-chart';
 import { LiveMarket } from '@/live-market';
 import { PHOSPHOR_PATHS, type IconName } from '@/phosphor-icons';
@@ -386,6 +387,10 @@ export function installTradingViewChart(
         'M11 17h2v-6h-2v6Zm1-15C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2Zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8ZM11 9h2V7h-2v2Z',
       swap_horiz:
         'M6.99 11 3 15l3.99 4v-3H14v-2H6.99v-3ZM21 9l-3.99-4v3H10v2h7.01v3L21 9Z',
+      swap_vert:
+        'M16 17.01V10h-2v7.01h-3L15 21l4-3.99h-3zM9 3 5 6.99h3V14h2V6.99h3L9 3z',
+      percent:
+        'M7.5 11C9.43 11 11 9.43 11 7.5S9.43 4 7.5 4 4 5.57 4 7.5 5.57 11 7.5 11zm0-5C8.33 6 9 6.67 9 7.5S8.33 9 7.5 9 6 8.33 6 7.5 6.67 6 7.5 6zM4.002 18.583 18.59 3.996l1.414 1.414L5.417 19.997zM16.5 13c-1.93 0-3.5 1.57-3.5 3.5s1.57 3.5 3.5 3.5 3.5-1.57 3.5-3.5-1.57-3.5-3.5-3.5zm0 5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z',
       add_reaction:
         'M7 9.5C7 8.67 7.67 8 8.5 8s1.5.67 1.5 1.5S9.33 11 8.5 11 7 10.33 7 9.5zm5 8c2.33 0 4.31-1.46 5.11-3.5H6.89c.8 2.04 2.78 3.5 5.11 3.5zm3.5-6.5c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5zM22 1h-2v2h-2v2h2v2h2V5h2V3h-2V1zm-2 11c0 4.42-3.58 8-8 8s-8-3.58-8-8 3.58-8 8-8c1.46 0 2.82.4 4 1.08V2.84A9.929 9.929 0 0 0 11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12c0-1.05-.17-2.05-.47-3H19.4c.38.93.6 1.94.6 3z',
       error:
@@ -2278,6 +2283,18 @@ export function installTradingViewChart(
     addedPositionNodes.push(marketInsightsBanner);
   }
 
+  const footerButtons =
+    tokenDetailsFooter?.querySelectorAll<HTMLButtonElement>('button');
+  // The layout code shows either these or the prototype's own buttons.
+  const actionFooter = makeActionFooter({
+    frameDocument,
+    color: COLOR,
+    makeIcon: makeMaterialIcon,
+    onSwap: () => footerButtons?.[0]?.click(),
+    onBuy: () => footerButtons?.[1]?.click(),
+  });
+  tokenDetailsFooter?.append(actionFooter.element);
+
   const socialFeed = token.live
     ? makeSocialFeed({
         frameDocument,
@@ -2287,10 +2304,7 @@ export function installTradingViewChart(
         makeTokenIcon,
         makeIcon: makeMaterialIcon,
         // Copying a trade starts where Buy does.
-        onCopyTrade: () =>
-          tokenDetailsFooter
-            ?.querySelectorAll<HTMLButtonElement>('button')[1]
-            ?.click(),
+        onCopyTrade: () => footerButtons?.[1]?.click(),
       })
     : null;
 
@@ -3519,6 +3533,7 @@ export function installTradingViewChart(
       frameDocument.defaultView?.cancelAnimationFrame(liveFrame);
     }
     liveChart?.destroy();
+    actionFooter.destroy();
     frameDocument.defaultView?.removeEventListener(
       'message',
       handleChartHeightMessage,

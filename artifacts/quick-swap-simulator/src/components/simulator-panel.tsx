@@ -562,6 +562,7 @@ const FOOTER_OPTIONS: [FooterLayout, string][] = [
   ['swap-buy', 'Swap, Buy'],
   ['buy-flash', 'Buy, flash'],
   ['buy', 'Buy only'],
+  ['transfer-trade', 'Transfer, Trade'],
 ];
 
 function SectionOrder({

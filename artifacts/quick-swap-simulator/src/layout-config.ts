@@ -17,7 +17,8 @@ export type ContentLayout = 'full' | 'tabs';
 /** sections: a heading per position. list: one list, labeled by network. */
 export type PositionsLayout = 'sections' | 'list';
 export type ChartHeight = 'short' | 'standard' | 'tall';
-export type FooterLayout = 'full' | 'swap-buy' | 'buy-flash' | 'buy';
+export type FooterLayout =
+  'full' | 'swap-buy' | 'buy-flash' | 'buy' | 'transfer-trade';
 export type SheetLayout =
   'slider' | 'slider-card' | 'keypad' | 'keypad-large' | 'row';
 export type QuoteStyle = 'page' | 'inline';
@@ -256,7 +257,7 @@ const CHOICES = {
   content: ['full', 'tabs'],
   positions: ['sections', 'list'],
   chartHeight: ['short', 'standard', 'tall'],
-  footer: ['full', 'swap-buy', 'buy-flash', 'buy'],
+  footer: ['full', 'swap-buy', 'buy-flash', 'buy', 'transfer-trade'],
 } as const satisfies Partial<Record<keyof LayoutConfig, readonly string[]>>;
 
 const FLAGS = [
