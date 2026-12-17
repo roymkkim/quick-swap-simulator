@@ -6,8 +6,9 @@ export type EdgeStyle = 'solid' | 'scrim';
 /**
  * switch: arrows beside the price swap it for market cap.
  * side: market cap sits on the right and taps through to 24h volume.
+ * inline: market cap and volume follow the price change on its row.
  */
-export type PriceReadout = 'price' | 'switch' | 'side';
+export type PriceReadout = 'price' | 'switch' | 'side' | 'inline';
 export type TimeRangeColor = 'green' | 'muted';
 /** Full stacks every section; tabs groups those below the chart. */
 export type ContentLayout = 'full' | 'tabs';
@@ -220,7 +221,7 @@ const CHOICES = {
   icons: ['material', 'phosphor'],
   header: ['demo', 'condensed'],
   edges: ['solid', 'scrim'],
-  price: ['price', 'switch', 'side'],
+  price: ['price', 'switch', 'side', 'inline'],
   timeRange: ['green', 'muted'],
   content: ['full', 'tabs'],
   positions: ['sections', 'list'],

@@ -35,6 +35,7 @@ const PRICE_HINTS: Record<PriceReadout, string | undefined> = {
   price: undefined,
   switch: 'Tap the arrows on the phone to switch to market cap.',
   side: 'Tap market cap on the phone to show 24h volume.',
+  inline: undefined,
 };
 
 /** Which screen a setting affects, so the phone can show it. */
@@ -135,6 +136,7 @@ export function SimulatorPanel({
               ['price', 'Price only'],
               ['switch', 'Swap arrows'],
               ['side', 'Two columns'],
+              ['inline', 'One row'],
             ]}
             onChange={(price) => onChange({ price }, 'page')}
           />
@@ -426,7 +428,11 @@ function Segmented<T extends string>({
       <div
         role="group"
         aria-label={label}
-        className="mt-2 flex rounded-xl bg-black/40 p-1"
+        className={cn(
+          'mt-2 rounded-xl bg-black/40 p-1',
+          // Four labels do not fit side by side.
+          options.length > 3 ? 'grid grid-cols-2 gap-1' : 'flex',
+        )}
       >
         {options.map(([option, text]) => (
           <button

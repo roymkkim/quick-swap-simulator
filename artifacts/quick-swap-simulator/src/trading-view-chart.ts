@@ -2500,6 +2500,29 @@ export function installTradingViewChart(
   sideReadout.append(sideValueRow, sideLabel);
   priceBlock?.append(sideReadout);
 
+  const inlineStats = frameDocument.createElement('span');
+  inlineStats.style.display = 'none';
+  // Space belongs after each item, so a wrapped stat starts flush left.
+  const inlineGap = frameDocument.createElement('span');
+  Object.assign(inlineGap.style, { display: 'inline-block', width: '12px' });
+  inlineStats.append(inlineGap);
+  const makeInlineStat = (label: string) => {
+    const stat = frameDocument.createElement('span');
+    Object.assign(stat.style, {
+      display: 'inline-block',
+      marginRight: '12px',
+      color: COLOR.textAlt,
+    });
+    const value = frameDocument.createElement('span');
+    Object.assign(value.style, { color: COLOR.text, fontWeight: '500' });
+    stat.append(value, ` ${label}`);
+    inlineStats.append(stat);
+    return value;
+  };
+  const inlineMarketCap = makeInlineStat('MCap');
+  makeInlineStat('Vol').textContent = formatCompactUsd(VOLUME_24H);
+  priceChange?.append(inlineStats);
+
   let priceReadout: PriceReadout = 'price';
   let headerShowsMarketCap = false;
   let sideShowsVolume = false;
@@ -2532,6 +2555,8 @@ export function installTradingViewChart(
       priceChange.style.display = showsCap ? 'none' : originalPriceChangeDisplay;
     }
     sideReadout.style.display = priceReadout === 'side' ? 'block' : 'none';
+    inlineStats.style.display = priceReadout === 'inline' ? '' : 'none';
+    setText(inlineMarketCap, marketCap);
     show(
       sideValue,
       sideShowsVolume ? formatCompactUsd(VOLUME_24H) : marketCap,
@@ -3143,6 +3168,7 @@ export function installTradingViewChart(
     }
     if (priceChange) priceChange.style.display = originalPriceChangeDisplay;
     marketCapCaption.remove();
+    inlineStats.remove();
     sideReadout.remove();
     frameDocument.defaultView?.removeEventListener(
       'message',
