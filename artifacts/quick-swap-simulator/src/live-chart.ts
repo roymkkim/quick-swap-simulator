@@ -121,8 +121,10 @@ export function createLiveChart({
     feed.forEach((row) => {
       row.travel += speed * seconds;
     });
-    const last = feed[feed.length - 1];
-    if (waiting.length > 0 && (!last || last.travel >= FEED_ROW)) {
+    // Slow frames scroll several rows at once, so this fills all of them.
+    for (;;) {
+      const last = feed[feed.length - 1];
+      if (waiting.length === 0 || (last && last.travel < FEED_ROW)) return;
       const trade = waiting.shift() as Trade;
       feed.push({ ...trade, travel: last ? last.travel - FEED_ROW : 0 });
       if (feed.length > FEED_MAX) feed.shift();
